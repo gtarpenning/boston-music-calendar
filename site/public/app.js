@@ -38,6 +38,7 @@
   let counts = []; // upcoming shows per venue
   let generated = null;
   let playlist = null; // {name, url} of the weekly Spotify playlist, when there is one
+  let tracks = new Map(); // headliner -> [Spotify track id, ISRC], for previews
   let calMonth = null; // "YYYY-MM" shown in the date picker
   let openPanel = null; // a PANELS key or null
 
@@ -209,23 +210,114 @@
 
   // ── rendering ──────────────────────────────────────────
 
+  // The headliner's link stretches over the whole row (see .show.linked in site.css),
+  // so the preview button can sit in the row without being nested inside a link.
   function showHtml(e) {
     const v = venues[e.venue];
     const [head, ...rest] = e.artists.length ? e.artists : ["TBA"];
     const href = safeUrl(e.url);
     const free = /^free\b/i.test(e.price || "");
+    const name = href
+      ? `<a class="head" href="${esc(href)}" target="_blank" rel="noopener">${esc(head)}</a>`
+      : `<span class="head">${esc(head)}</span>`;
     const inner =
       `<span class="time">${esc(clock(e.time))}</span>` +
-      `<span class="acts"><span class="head">${esc(head)}</span>` +
+      `<span class="acts">${name}${playHtml(head)}` +
       (rest.length ? `<span class="with">with ${esc(rest.join(", "))}</span>` : "") +
       `</span>` +
       `<span class="where"><span class="venue">${esc(v.name)}</span>` +
       `<span class="area">${esc(v.where)}</span></span>` +
       `<span class="price${free ? " free" : ""}" title="${esc(e.price)}">${esc(e.price)}</span>`;
-    return href
-      ? `<a class="show" href="${esc(href)}" target="_blank" rel="noopener">${inner}</a>`
-      : `<div class="show">${inner}</div>`;
+    return `<div class="show${href ? " linked" : ""}">${inner}</div>`;
   }
+
+  // ── previews ───────────────────────────────────────────
+  // Spotify gives this app no previews, so a headliner the playlist matched plays
+  // Deezer's 30-second clip of the same recording, found by ISRC. Deezer's API sends no
+  // CORS headers (hence JSONP), and its clip links expire within minutes, so they are
+  // looked up on click. With no clip, the button opens the track in Spotify instead.
+
+  const GLYPH = { idle: "▶︎", loading: "…", playing: "■" }; // ︎: text, not emoji
+  const SILENCE =
+    "data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==";
+  const audio = new Audio();
+  let preview = null; // {artist, state: "loading" | "playing"}
+  let jsonp = 0;
+
+  const stateOf = (artist) => (preview && preview.artist === artist ? preview.state : "idle");
+  const playLabel = (state, artist) => `${state === "idle" ? "Play" : "Stop"} a preview of ${artist}`;
+
+  function playHtml(artist) {
+    if (!tracks.has(artist)) return "";
+    const s = stateOf(artist);
+    return `<button type="button" class="play" data-artist="${esc(artist)}" data-state="${s}" ` +
+      `aria-label="${esc(playLabel(s, artist))}" title="Preview">${GLYPH[s]}</button>`;
+  }
+
+  // Update the buttons in place, so a focused one keeps focus.
+  function paintPlays() {
+    for (const b of el.list.querySelectorAll("button.play")) {
+      const s = stateOf(b.dataset.artist);
+      b.dataset.state = s;
+      b.textContent = GLYPH[s];
+      b.setAttribute("aria-label", playLabel(s, b.dataset.artist));
+    }
+  }
+
+  function deezerClip(isrc) {
+    return new Promise((resolve, reject) => {
+      const cb = `deezerClip${++jsonp}`;
+      const script = document.createElement("script");
+      const done = (url) => {
+        clearTimeout(timer);
+        window[cb] = () => {}; // a late reply after the timeout lands here
+        script.remove();
+        url ? resolve(url) : reject(new Error("no preview"));
+      };
+      const timer = setTimeout(() => done(null), 8000);
+      window[cb] = (track) => done(typeof track?.preview === "string" && /^https:\/\//.test(track.preview) ? track.preview : null);
+      script.onerror = () => done(null);
+      script.src = `https://api.deezer.com/track/isrc:${encodeURIComponent(isrc)}?output=jsonp&callback=${cb}`;
+      document.head.appendChild(script);
+    });
+  }
+
+  const openSpotify = (id) => window.open(`https://open.spotify.com/track/${encodeURIComponent(id)}`, "_blank", "noopener");
+
+  async function togglePreview(artist) {
+    const again = stateOf(artist) !== "idle";
+    audio.pause();
+    preview = null;
+    paintPlays();
+    if (again) return;
+    const [id, isrc] = tracks.get(artist);
+    if (!isrc) return openSpotify(id);
+    const mine = (preview = { artist, state: "loading" });
+    paintPlays();
+    // iOS lets a media element play only from a tap; start this one now, while it is one.
+    audio.src = SILENCE;
+    audio.play().catch(() => {});
+    try {
+      const url = await deezerClip(isrc);
+      if (preview !== mine) return; // another button was tapped meanwhile
+      audio.src = url;
+      await audio.play();
+      if (preview !== mine) return;
+      mine.state = "playing";
+      paintPlays();
+    } catch {
+      if (preview !== mine) return;
+      preview = null;
+      paintPlays();
+      openSpotify(id);
+    }
+  }
+
+  audio.addEventListener("ended", () => {
+    if (preview?.state !== "playing") return; // the silent unlock clip ending
+    preview = null;
+    paintPlays();
+  });
 
   function renderList(today) {
     const shown = matches(today);
@@ -492,6 +584,13 @@
       render();
     });
 
+    el.list.addEventListener("click", (ev) => {
+      const play = ev.target.closest("button.play");
+      if (play) return togglePreview(play.dataset.artist);
+      // The price sits above the row link for its tooltip (site.css); open the show anyway.
+      if (ev.target.closest(".price")) ev.target.closest(".show")?.querySelector("a.head")?.click();
+    });
+
     document.addEventListener("click", (ev) => {
       const action = ev.target.closest("[data-action]")?.dataset.action;
       if (action === "all-venues") { state.venues.clear(); render(); }
@@ -539,6 +638,7 @@
       const data = await res.json();
       generated = data.generated;
       playlist = data.playlist || null;
+      tracks = new Map(Object.entries(data.tracks || {}).filter(([, t]) => Array.isArray(t) && t[0]));
       venues = data.venues.map((v) => {
         const city = v.city || "Boston";
         const where = [v.area, city].filter(Boolean).join(", ");

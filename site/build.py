@@ -20,6 +20,7 @@ listings if they are newer than its own last good ones.
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -181,6 +182,31 @@ def playlist_link():
     }
 
 
+def track_links(events, path: Path) -> dict:
+    """Headliner -> [Spotify track id, ISRC] for acts the weekly playlist matched, so
+    the page can play a short preview. Read from site/playlist.py's search cache; the
+    playlist runs after the deploy, so an act it first finds this week shows up next week.
+    """
+    try:
+        cache = json.loads(path.read_text())
+    except (FileNotFoundError, ValueError):
+        return {}
+    # playlist.py's name matching, so a listing finds the entry its search made
+    spec = importlib.util.spec_from_file_location("site_playlist", SITE / "playlist.py")
+    pl = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pl)
+    tracks = {}
+    for e in events:
+        head = e.artists[0] if e.artists else None
+        if not head or head in tracks:
+            continue
+        hit = cache.get(pl.norm(pl.clean_name(head) or head)) or {}
+        uri = hit.get("uri") or ""
+        if uri.startswith("spotify:track:"):
+            tracks[head] = [uri.rsplit(":", 1)[1], hit.get("isrc")]
+    return tracks
+
+
 def export(configs, db: Database, results, listings=()) -> dict:
     names = [c["name"] for c in configs]
     index = {name: i for i, name in enumerate(names)}
@@ -215,9 +241,11 @@ def export(configs, db: Database, results, listings=()) -> dict:
             }
         )
 
+    events = [e for e in events if e.venue in index]
     return {
         "generated": datetime.now().astimezone().isoformat(timespec="minutes"),
         "playlist": playlist_link(),
+        "tracks": track_links(events, db.db_path.parent / "spotify-tracks.json"),
         "venues": venues,
         "events": [
             {
@@ -229,7 +257,6 @@ def export(configs, db: Database, results, listings=()) -> dict:
                 "price": price(e.cost),
             }
             for e in events
-            if e.venue in index
         ],
     }
 

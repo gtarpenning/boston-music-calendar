@@ -256,12 +256,33 @@ input { font: inherit; }
   align-items: baseline;
   padding: 14px 10px 14px 0;
   border-bottom: 1px solid var(--rule);
-  color: inherit; text-decoration: none;
+  position: relative; /* holds the headliner link's row-wide click area */
   transition: background-color 120ms ease;
 }
-a.show:hover { background: var(--wash); box-shadow: inset 4px 0 0 var(--crimson); color: inherit; }
-a.show:hover .head { color: var(--crimson); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-a.show:focus-visible { outline: 3px solid var(--crimson); outline-offset: -3px; }
+.show.linked:hover { background: var(--wash); box-shadow: inset 4px 0 0 var(--crimson); }
+.show.linked:hover .head { color: var(--crimson); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+@supports selector(:has(a)) { /* focus outlines the row, not just the headliner's name */
+  .show:has(a.head:focus-visible) { outline: 3px solid var(--crimson); outline-offset: -3px; }
+  a.head:focus-visible { outline: none; }
+}
+a.head { text-decoration: none; }
+a.head::after { content: ""; position: absolute; inset: 0; } /* the whole row is the link */
+
+/* Preview button: a small glyph after the headliner. The padding and matching negative
+   margin give it a finger-sized hit area without moving the text around it. */
+.play {
+  position: relative; z-index: 1; /* above the row's link */
+  margin: -8px -6px -8px 4px; padding: 8px 6px;
+  border: 0; background: none; cursor: pointer;
+  font-family: var(--sans); font-size: 0.6875rem; line-height: 1; vertical-align: 1px;
+  color: var(--faint);
+}
+.play:hover, .play:focus-visible, .play[data-state="playing"] { color: var(--crimson); }
+.play[data-state="playing"] { transform: scale(1.4); } /* this font's ■ runs small next to ▶ */
+.play:focus-visible { outline: 2px solid var(--crimson); outline-offset: -4px; }
+/* Long prices are cut off; lift the price above the row link so its full-text tooltip
+   shows. app.js passes a click on it through to the link. */
+.linked .price { position: relative; z-index: 1; cursor: pointer; }
 
 .time { padding-left: 10px; color: var(--muted); font-family: var(--slab); font-size: 0.9375rem; white-space: nowrap; }
 .head { color: var(--ink); font-weight: 600; font-size: 1.0625rem; line-height: 1.35; overflow-wrap: anywhere; }
@@ -343,7 +364,7 @@ a.show:focus-visible { outline: 3px solid var(--crimson); outline-offset: -3px; 
   .day-date { font-size: 0.9375rem; }
 
   .show { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; row-gap: 4px; padding: 12px 2px; }
-  a.show:hover { box-shadow: none; }
+  .show.linked:hover { box-shadow: none; }
   .time { order: 1; padding-left: 0; font-size: 0.875rem; }
   .time:empty { display: none; }
   .where { order: 2; display: block; flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -353,6 +374,7 @@ a.show:focus-visible { outline: 3px solid var(--crimson); outline-offset: -3px; 
   .acts { order: 4; flex-basis: 100%; }
   .head { font-size: 1rem; }
   .with { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .play { margin: -12px -14px -12px -2px; padding: 12px 14px; font-size: 0.8125rem; } /* finger-sized */
 
   .foot { padding: 40px 0 48px; }
 }
