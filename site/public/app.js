@@ -3,7 +3,7 @@
   "use strict";
 
   const TZ = "America/New_York";
-  const STORE = { venues: "bmc.venues", city: "bmc.city", kinds: "bmc.kinds" };
+  const STORE = { venues: "bmc.venues", city: "bmc.city", kinds: "bmc.kinds", genres: "bmc.genres" };
   const WHENS = ["all", "tonight", "weekend", "date"];
   const OLD_AFTER_DAYS = 9; // the job runs weekly; past this the refresh is probably stuck
   // venue kinds (venues_config.py), in filter order
@@ -12,6 +12,10 @@
     large: "Large venues", arena: "Arenas", other: "Other",
   };
   const KIND_SHORT = { small: "Small", mid: "Mid-size", large: "Large" }; // phone button labels
+  const UNTAGGED = "untagged"; // the genre filter's entry for shows site/genres.py couldn't tag
+  // genres are stored lowercase ("hip-hop", "r&b"); shown as "R&B", capitalised where a label starts
+  const genreName = (g) => (g === "r&b" ? "R&B" : g);
+  const genreTitle = (g) => genreName(g).charAt(0).toUpperCase() + genreName(g).slice(1);
 
   const $ = (sel) => document.querySelector(sel);
   const el = {
@@ -19,21 +23,26 @@
     dateBtn: $("#date-btn"), datePanel: $("#date-panel"), cal: $("#cal"), calTitle: $("#cal-title"),
     cityBtn: $("#city-btn"), cityPanel: $("#city-panel"), cityOpts: $("#city-opts"),
     kindBtn: $("#kind-btn"), kindPanel: $("#kind-panel"), kindOpts: $("#kind-opts"),
+    genreBtn: $("#genre-btn"), genrePanel: $("#genre-panel"), genreOpts: $("#genre-opts"),
     venueBtn: $("#venue-btn"), venuePanel: $("#venue-panel"), chips: $("#chips"),
     list: $("#list"), index: $("#venue-index"),
   };
   const PANELS = {
     date: [el.datePanel, el.dateBtn], city: [el.cityPanel, el.cityBtn],
-    kinds: [el.kindPanel, el.kindBtn], venues: [el.venuePanel, el.venueBtn],
+    kinds: [el.kindPanel, el.kindBtn], genres: [el.genrePanel, el.genreBtn],
+    venues: [el.venuePanel, el.venueBtn],
   };
 
   // when: "all" | "tonight" | "weekend" | "date" (then `date` holds the picked day)
-  // cities scope everything (never empty; all by default); kinds: empty = all; venues: empty = all shown
-  const state = { q: "", when: "all", date: null, cities: new Set(), kinds: new Set(), venues: new Set() };
+  // cities scope everything (never empty; all by default); kinds, genres: empty = all; venues: empty = all shown
+  const state = {
+    q: "", when: "all", date: null, cities: new Set(), kinds: new Set(), genres: new Set(), venues: new Set(),
+  };
   let venues = [];
   let events = [];
   let cities = []; // [{key, name}], alphabetical
   let kinds = []; // kind keys present in the data, in KINDS order
+  let genres = []; // genres present in the data, alphabetical, then UNTAGGED if any show has none
   let order = []; // venue indexes, alphabetical
   let counts = []; // upcoming shows per venue
   let generated = null;
@@ -146,6 +155,22 @@
     return { long: `${n} kinds`, short: `${n} kinds` };
   }
 
+  const genreOf = (e) => e.genre || UNTAGGED;
+
+  function genreLabel() {
+    const n = state.genres.size;
+    if (!n) return { long: "All genres", short: "Genres" };
+    if (n === 1) {
+      const only = [...state.genres][0];
+      return { long: genreTitle(only), short: genreTitle(only) };
+    }
+    if (n === genres.length - 1) {
+      const off = genres.find((g) => !state.genres.has(g));
+      return { long: `No ${genreName(off)}`, short: `No ${genreName(off)}` };
+    }
+    return { long: `${n} genres`, short: `${n} genres` };
+  }
+
   // ── state <-> URL / storage ────────────────────────────
 
   function readState() {
@@ -166,6 +191,8 @@
     state.cities = picked.length ? new Set(picked) : allCities();
     const kindSet = list("kinds", STORE.kinds).filter((k) => kinds.includes(k));
     state.kinds = new Set(kindSet.length === kinds.length ? [] : kindSet);
+    const genreSet = list("genres", STORE.genres).filter((g) => genres.includes(g));
+    state.genres = new Set(genreSet.length === genres.length ? [] : genreSet);
     const bySlug = new Map(venues.map((v, i) => [v.slug, i]));
     state.venues = new Set(list("venues", STORE.venues).map((s) => bySlug.get(s)).filter((i) => i !== undefined));
     pruneVenues();
@@ -175,15 +202,18 @@
     const chosen = [...state.venues].map((i) => venues[i].slug).join(",");
     const city = everyCity() ? "" : cities.filter((c) => state.cities.has(c.key)).map((c) => c.key).join(",");
     const kind = kinds.filter((k) => state.kinds.has(k)).join(",");
+    const genre = genres.filter((g) => state.genres.has(g)).join(",");
     store.set(STORE.venues, chosen);
     store.set(STORE.city, city);
     store.set(STORE.kinds, kind);
+    store.set(STORE.genres, genre);
     const params = new URLSearchParams();
     if (state.q.trim()) params.set("q", state.q.trim());
     if (state.when === "date") params.set("date", state.date);
     else if (state.when !== "all") params.set("when", state.when);
     if (city) params.set("city", city);
     if (kind) params.set("kinds", kind);
+    if (genre) params.set("genres", genre);
     if (chosen) params.set("venues", chosen);
     const qs = params.toString();
     history.replaceState(null, "", qs ? `?${qs}` : location.pathname);
@@ -199,6 +229,7 @@
         e.date >= today &&
         shown(venues[e.venue]) &&
         (!state.venues.size || state.venues.has(e.venue)) &&
+        (!state.genres.size || state.genres.has(genreOf(e))) &&
         terms.every((t) => e.hay.includes(t)),
     );
   }
@@ -225,10 +256,22 @@
       `<span class="acts">${name}${playHtml(head)}${spotifyHtml(head)}` +
       (rest.length ? `<span class="with">with ${esc(rest.join(", "))}</span>` : "") +
       `</span>` +
+      `<span class="genre">${tagHtml(e.genre)}</span>` +
       `<span class="where"><span class="venue">${esc(v.name)}</span>` +
       `<span class="area">${esc(v.where)}</span></span>` +
       `<span class="price${free ? " free" : ""}" title="${esc(e.price)}">${esc(e.price)}</span>`;
     return `<div class="show${href ? " linked" : ""}">${inner}</div>`;
+  }
+
+  // A show's genre; clicking it shows only that genre (again: all genres).
+  function tagHtml(genre) {
+    if (!genre) return "";
+    const only = state.genres.size === 1 && state.genres.has(genre);
+    const label = only ? "Show all genres" : `Show only ${genreName(genre)}`;
+    return (
+      `<button type="button" class="tag" data-tag="${esc(genre)}" aria-pressed="${only}"` +
+      ` title="${esc(label)}" aria-label="${esc(`${genreName(genre)}: ${label}`)}">${esc(genreName(genre))}</button>`
+    );
   }
 
   // ── previews ───────────────────────────────────────────
@@ -413,7 +456,8 @@
     const upcoming = events.filter((e) => e.date >= today && inScope(venues[e.venue])).length;
     const scoped = venues.filter(inScope);
     const stale = scoped.filter((v) => v.stale).length;
-    const filtered = state.q.trim() || state.when !== "all" || state.kinds.size || state.venues.size;
+    const filtered =
+      state.q.trim() || state.when !== "all" || state.kinds.size || state.genres.size || state.venues.size;
     // counts are within the chosen cities, so name them when they're not all of them
     const scopeNote = everyCity() ? "" : ` in ${cityLabel().long}`;
     const age = generated ? ago(generated) : null;
@@ -483,6 +527,22 @@
     el.kindOpts.innerHTML = kinds.map((k) => option("kind", k, KINDS[k], on.has(k), on.size)).join("");
     el.kindPanel.querySelector('[data-action="all-kinds"]').hidden = !state.kinds.size;
 
+    const onGenres = state.genres.size ? state.genres : new Set(genres);
+    const genre = genreLabel();
+    label(el.genreBtn, genre.long, genre.short);
+    el.genreBtn.classList.toggle("filtered", state.genres.size > 0);
+    el.genreOpts.innerHTML = genres
+      .map((g) => {
+        const solo = state.genres.size === 1 && state.genres.has(g);
+        return (
+          `<div class="opt-row">${option("genre", g, genreTitle(g), onGenres.has(g), onGenres.size)}` +
+          `<button type="button" class="textbtn only" data-only="${esc(g)}" aria-label="Only ${esc(genreName(g))}"` +
+          `${solo ? " hidden" : ""}>Only</button></div>`
+        );
+      })
+      .join("");
+    el.genrePanel.querySelector('[data-action="all-genres"]').hidden = !state.genres.size;
+
     const n = state.venues.size;
     label(
       el.venueBtn,
@@ -495,7 +555,7 @@
     if (el.q.value !== state.q) el.q.value = state.q;
   }
 
-  // A checklist row; the last ticked one can't be unticked (no city or kind = nothing to show).
+  // A checklist row; the last ticked one can't be unticked (no city, kind or genre = nothing to show).
   function option(name, key, text, checked, checkedCount) {
     const last = checked && checkedCount === 1;
     return (
@@ -557,6 +617,9 @@
     cities = seen.map((name) => ({ name, key: cityKey(name) })).sort((a, b) => a.name.localeCompare(b.name));
     const present = new Set(venues.map((v) => v.kind));
     kinds = Object.keys(KINDS).filter((k) => present.has(k));
+    const tagged = new Set(events.map((e) => e.genre).filter(Boolean));
+    genres = [...tagged].sort();
+    if (events.some((e) => !e.genre)) genres.push(UNTAGGED);
   }
 
   // ── events ─────────────────────────────────────────────
@@ -637,6 +700,23 @@
       render();
     });
 
+    el.genreOpts.addEventListener("click", (ev) => {
+      const only = ev.target.closest("[data-only]");
+      if (only) {
+        state.genres = genres.length > 1 ? new Set([only.dataset.only]) : new Set();
+        render();
+        return;
+      }
+      const b = ev.target.closest("[data-genre]");
+      if (!b || b.disabled) return;
+      const on = new Set(state.genres.size ? state.genres : genres);
+      const key = b.dataset.genre;
+      if (on.has(key)) on.delete(key);
+      else on.add(key);
+      state.genres = on.size === genres.length ? new Set() : on;
+      render();
+    });
+
     el.chips.addEventListener("click", (ev) => {
       const b = ev.target.closest("[data-venue]");
       if (!b) return;
@@ -649,6 +729,14 @@
     el.list.addEventListener("click", (ev) => {
       const play = ev.target.closest("button.play");
       if (play) return togglePreview(play.dataset.artist);
+      const tag = ev.target.closest("button.tag");
+      if (tag) {
+        const g = tag.dataset.tag;
+        const solo = state.genres.size === 1 && state.genres.has(g);
+        state.genres = solo || genres.length < 2 ? new Set() : new Set([g]);
+        render();
+        return;
+      }
       const sp = ev.target.closest("a.sp[data-web]");
       if (sp) return openInApp(ev, sp);
       if (ev.target.closest("a.sp-web")) {
@@ -662,11 +750,12 @@
       const action = ev.target.closest("[data-action]")?.dataset.action;
       if (action === "all-venues") { state.venues.clear(); render(); }
       if (action === "all-kinds") { state.kinds.clear(); render(); }
+      if (action === "all-genres") { state.genres.clear(); render(); }
       if (action === "all-cities") { state.cities = allCities(); render(); }
       if (action === "close-venues") setPanel(null);
       if (action === "reset") {
         state.q = ""; state.when = "all"; state.date = null;
-        state.cities = allCities(); state.kinds.clear(); state.venues.clear();
+        state.cities = allCities(); state.kinds.clear(); state.genres.clear(); state.venues.clear();
         render();
       }
       // Clicks re-render the calendar, so test the click path, not the (possibly detached) target.
@@ -716,7 +805,9 @@
         .map((e) => {
           const v = venues[e.venue];
           const artists = Array.isArray(e.artists) ? e.artists : [];
-          return { ...e, artists, hay: fold(`${artists.join(" ")} ${v.name} ${v.area} ${v.city}`) };
+          const genre = typeof e.genre === "string" && e.genre ? e.genre : null;
+          const hay = fold(`${artists.join(" ")} ${v.name} ${v.area} ${v.city} ${genre || ""}`);
+          return { ...e, artists, genre, hay };
         })
         // by day, then by time with untimed (all-day, TBA) shows after the timed ones
         .sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? "99").localeCompare(b.time ?? "99"));

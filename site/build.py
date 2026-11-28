@@ -182,6 +182,14 @@ def playlist_link():
     }
 
 
+def site_module(name: str):
+    """site/<name>.py. "site" is also a stdlib module name, so these load by path."""
+    spec = importlib.util.spec_from_file_location(f"site_{name}", SITE / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def track_links(events, path: Path) -> dict:
     """Headliner -> [Spotify track id, ISRC] for acts the weekly playlist matched, so
     the page can play a short preview. Read from site/playlist.py's search cache; the
@@ -191,10 +199,7 @@ def track_links(events, path: Path) -> dict:
         cache = json.loads(path.read_text())
     except (FileNotFoundError, ValueError):
         return {}
-    # playlist.py's name matching, so a listing finds the entry its search made
-    spec = importlib.util.spec_from_file_location("site_playlist", SITE / "playlist.py")
-    pl = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(pl)
+    pl = site_module("playlist")  # its name matching finds the entry its search made
     tracks = {}
     for e in events:
         head = e.artists[0] if e.artists else None
@@ -207,7 +212,7 @@ def track_links(events, path: Path) -> dict:
     return tracks
 
 
-def export(configs, db: Database, results, listings=()) -> dict:
+def export(configs, db: Database, results, listings=(), look_up_genres=False) -> dict:
     names = [c["name"] for c in configs]
     index = {name: i for i, name in enumerate(names)}
     events = db.get_events(venues=names)  # upcoming only, ordered by date, time
@@ -242,6 +247,15 @@ def export(configs, db: Database, results, listings=()) -> dict:
         )
 
     events = [e for e in events if e.venue in index]
+    gn = site_module("genres")
+    genres = gn.tag(
+        events,
+        configs,
+        listings,
+        db.db_path.parent / gn.CACHE_NAME,
+        gn.Deezer() if look_up_genres else None,
+        log=log,
+    )
     return {
         "generated": datetime.now().astimezone().isoformat(timespec="minutes"),
         "playlist": playlist_link(),
@@ -255,8 +269,9 @@ def export(configs, db: Database, results, listings=()) -> dict:
                 "venue": index[e.venue],
                 "url": e.url,
                 "price": price(e.cost),
+                "genre": genre,
             }
-            for e in events
+            for e, genre in zip(events, genres)
         ],
     }
 
@@ -323,7 +338,7 @@ def main() -> int:
         results = scrape(configs, db)
     if args.hydrate and args.hydrate.exists():
         hydrate(configs, db, results, args.hydrate)
-    data = export(configs, db, results, prices_from_19hz())
+    data = export(configs, db, results, prices_from_19hz(), look_up_genres=True)
 
     ok = sum(1 for v in data["venues"] if not v["stale"])
     log(f"{len(data['events'])} upcoming shows, {ok}/{len(configs)} venues refreshed")
