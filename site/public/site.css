@@ -268,18 +268,40 @@ input { font: inherit; }
 a.head { text-decoration: none; }
 a.head::after { content: ""; position: absolute; inset: 0; } /* the whole row is the link */
 
-/* Preview button: a small glyph after the headliner. The padding and matching negative
-   margin give it a finger-sized hit area without moving the text around it. */
+/* Preview button: a disc after the headliner, centred on the name (midway between the
+   middles of its capitals and its lowercase): ink at rest, crimson on hover and while playing. The icon is drawn here rather than typed, so it
+   sits dead centre in any font. Negative block margins keep the disc from making its row
+   taller than the rest; ::after widens the tap target past the disc. */
 .play {
   position: relative; z-index: 1; /* above the row's link */
-  margin: -8px -6px -8px 4px; padding: 8px 6px;
-  border: 0; background: none; cursor: pointer;
-  font-family: var(--sans); font-size: 0.6875rem; line-height: 1; vertical-align: 1px;
-  color: var(--faint);
+  top: -1px; /* vertical-align: middle centres on the x-height alone; names mix in capitals */
+  display: inline-grid; place-items: center; vertical-align: middle;
+  width: 22px; height: 22px; margin: -4px 4px -4px 12px; padding: 0;
+  border: 1.5px solid var(--ink); border-radius: 50%;
+  background: var(--ink); cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
 }
-.play:hover, .play:focus-visible, .play[data-state="playing"] { color: var(--crimson); }
-.play[data-state="playing"] { transform: scale(1.4); } /* this font's ■ runs small next to ▶ */
-.play:focus-visible { outline: 2px solid var(--crimson); outline-offset: -4px; }
+.play::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; }
+.play i { display: block; }
+.play[data-state="idle"] i { /* ▶, nudged right of centre so it looks centred */
+  margin-left: 2px; border-left: 7px solid var(--paper); border-block: 4px solid transparent;
+}
+.play[data-state="playing"] i { width: 7px; height: 7px; background: var(--paper); }
+.play:hover, .play:focus-visible, .play[data-state="playing"] { background: var(--crimson); border-color: var(--crimson); }
+.play[data-state="loading"] {
+  background: var(--paper); border-color: var(--crimson); border-style: dotted;
+  animation: play-spin 1.2s linear infinite;
+}
+.play[data-state="playing"]::before { /* a ring that fills as the clip plays (app.js sets --p) */
+  content: ""; position: absolute; inset: -6px; border-radius: 50%;
+  background: conic-gradient(var(--crimson) calc(var(--p, 0) * 1%), var(--rule) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+}
+.play:focus-visible { outline: 2px solid var(--crimson); outline-offset: 2px; }
+.play[data-state="playing"]:focus-visible { outline-offset: 6px; }
+@keyframes play-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .play[data-state="loading"] { animation: none; } }
 /* "Spotify": the matched song, or a search for the act. Inline padding widens the hit area. */
 .sp {
   position: relative; z-index: 1; /* above the row's link */
@@ -383,7 +405,10 @@ a.head::after { content: ""; position: absolute; inset: 0; } /* the whole row is
   .acts { order: 4; flex-basis: 100%; }
   .head { font-size: 1rem; }
   .with { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .play { margin: -12px -14px -12px -2px; padding: 12px 14px; font-size: 0.8125rem; } /* finger-sized */
+  .play { width: 26px; height: 26px; margin: -6px 4px -6px 12px; }
+  .play::after { inset: -10px; } /* about 44px to tap */
+  .play[data-state="idle"] i { border-left-width: 8px; border-block-width: 5px; }
+  .play[data-state="playing"] i { width: 8px; height: 8px; }
   .sp { margin: 0 -8px 0 6px; padding: 12px 8px; font-size: 0.8125rem; }
 
   .foot { padding: 40px 0 48px; }
