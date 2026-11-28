@@ -6,7 +6,7 @@ import re
 import sys
 import tempfile
 import unittest
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -167,6 +167,61 @@ class ExportTest(unittest.TestCase):
     def test_no_scrape_marks_nothing_stale(self):
         data = self.build.export(self.configs, self.db, {})
         self.assertFalse(any(v["stale"] for v in data["venues"]))
+
+    def set_scraped(self, db, venue, when):
+        with db.connect() as conn:
+            conn.execute(
+                "UPDATE venues SET last_scraped = ? WHERE name = ?",
+                (when.isoformat(), venue),
+            )
+
+    def mac_scrape(self, file, artist, when):
+        """Another machine's database holding one Beta Room show, scraped at `when`."""
+        mac = Database(os.path.join(self.tmp.name, file))
+        mac.save_venue(Venue("Beta Room", "https://beta.example", "/"))
+        day = date.today() + timedelta(days=5)
+        mac.save_events([Event(day, time(19), [artist], "Beta Room", "https://b/9")])
+        self.set_scraped(mac, "Beta Room", when)
+        return mac.db_path
+
+    def test_hydrate_fills_an_unreachable_venue_from_a_newer_scrape(self):
+        now = datetime.now()
+        self.set_scraped(self.db, "Beta Room", now - timedelta(days=7))
+        mac = self.mac_scrape("mac.db", "From The Mac", now - timedelta(hours=3))
+        results = {
+            "Alpha Hall": VenueResult("Alpha Hall", "fresh", 1),
+            "Beta Room": VenueResult("Beta Room", "error", error="403"),
+        }
+        self.assertEqual(
+            self.build.hydrate(self.configs, self.db, results, mac), ["Beta Room"]
+        )
+        data = self.build.export(self.configs, self.db, results)
+        beta = data["venues"][1]
+        self.assertFalse(beta["stale"])
+        self.assertEqual(
+            beta["checked"], (now - timedelta(hours=3)).isoformat(timespec="minutes")
+        )
+        # the Mac's listings replace the venue's old ones; Alpha Hall is untouched
+        by_venue = sorted((e["venue"], e["artists"]) for e in data["events"])
+        self.assertEqual(
+            by_venue, [(0, ["Headliner", "Opener"]), (1, ["From The Mac"])]
+        )
+
+    def test_hydrate_ignores_older_scrapes_and_old_ones_stay_stale(self):
+        now = datetime.now()
+        results = {"Beta Room": VenueResult("Beta Room", "error")}
+        self.set_scraped(self.db, "Beta Room", now - timedelta(days=1))
+        older = self.mac_scrape("older.db", "Old News", now - timedelta(days=2))
+        self.assertEqual(self.build.hydrate(self.configs, self.db, results, older), [])
+
+        self.set_scraped(self.db, "Beta Room", now - timedelta(days=40))
+        stale = self.mac_scrape("stale.db", "Still Newer", now - timedelta(days=20))
+        self.assertEqual(
+            self.build.hydrate(self.configs, self.db, results, stale), ["Beta Room"]
+        )
+        data = self.build.export(self.configs, self.db, results)
+        self.assertTrue(data["venues"][1]["stale"])  # newer, but too old to count
+        self.assertIn(["Still Newer"], [e["artists"] for e in data["events"]])
 
 
 class VenueConfigTest(unittest.TestCase):

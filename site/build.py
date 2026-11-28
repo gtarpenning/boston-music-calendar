@@ -4,12 +4,18 @@
     python site/build.py                 # scrape every venue, write site/dist/
     python site/build.py --no-scrape     # rebuild from the last scrape (styling work)
     python site/build.py --deploy        # ... then publish to Cloudflare Pages
+    python site/build.py --hydrate DB    # fill unreachable venues from another scrape
 
 Data lives in its own BOSMUSIC_HOME (default ~/.bosmusic-site) so the
 weekly job never touches your personal pins and stars. A venue that fails
 to load keeps last week's listings (the DB only prunes on a successful
 scrape) and is marked stale on the page. If too much of the scrape fails,
 nothing is deployed and the live site keeps the previous build.
+
+Some venues block cloud IPs, so the Mac also scrapes every venue when it's
+awake (musiclist's site/mac_hydrate.sh) and the cloud run passes that
+database as --hydrate: a venue this run couldn't reach takes the Mac's
+listings if they are newer than its own last good ones.
 """
 
 import argparse
@@ -22,7 +28,7 @@ import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 SITE = Path(__file__).resolve().parent
@@ -32,7 +38,7 @@ os.environ.setdefault("BOSMUSIC_HOME", str(Path.home() / ".bosmusic-site"))
 
 from scrapers.nineteenhz import fetch_listings, fill_prices  # noqa: E402
 from storage import Cache, Database  # noqa: E402
-from utils.parallel import refresh_venue  # noqa: E402
+from utils.parallel import VenueResult, refresh_venue  # noqa: E402
 from venues_config import (
     DEFAULT_CITY,
     DEFAULT_MAX_WORKERS,
@@ -45,6 +51,9 @@ MIN_EVENTS = (
     100  # ...and at least this many upcoming shows exist (a normal week has ~400)
 )
 RETRY_PAUSE = 15  # seconds to let rate limits cool before retrying failed venues
+HYDRATE_MAX_DAYS = (
+    8  # another machine's listings count as current (not stale) this long
+)
 
 
 def log(msg: str) -> None:
@@ -84,6 +93,43 @@ def scrape(configs, db: Database) -> dict:
             f"[retry {n}/{len(failed)}] {cfg['name']}: {describe(r)} ({r.elapsed:.1f}s)"
         )
     return results
+
+
+def hydrate(configs, db: Database, results, path: Path) -> list:
+    """Fill venues this run couldn't reach from a newer scrape in another database.
+
+    The venue gets that scrape's listings and its time as "checked", and counts
+    as refreshed if the scrape is under HYDRATE_MAX_DAYS old. Returns the names.
+    """
+    other = Database(str(path))
+    filled = []
+    for cfg in configs:
+        name = cfg["name"]
+        if name not in results or results[name].ok:
+            continue
+        theirs, ours = other.get_last_scraped(name), db.get_last_scraped(name)
+        if not theirs or (ours and theirs <= ours):
+            continue
+        events = other.get_cached_events_for_venue(name)
+        if not events:
+            continue
+        db.save_events(events, prune_missing=True)
+        with db.connect() as conn:  # save_events stamps "now"; keep when it was scraped
+            conn.execute(
+                "UPDATE venues SET last_scraped = ? WHERE name = ?",
+                (theirs.isoformat(), name),
+            )
+        if datetime.now() - theirs < timedelta(days=HYDRATE_MAX_DAYS):
+            results[name] = VenueResult(name, "cached", len(events), events=events)
+        filled.append(name)
+        log(
+            f"[hydrate] {name}: {len(events)} shows from the {theirs:%a %b %-d %H:%M} scrape"
+        )
+    if filled:
+        log(
+            f"filled in {len(filled)} venues from the other scrape: {', '.join(filled)}"
+        )
+    return filled
 
 
 def describe(r) -> str:
@@ -226,6 +272,12 @@ def main() -> int:
         action="store_true",
         help="publish to Cloudflare Pages after building",
     )
+    parser.add_argument(
+        "--hydrate",
+        type=Path,
+        metavar="DB",
+        help="another scrape's database to fill unreachable venues from",
+    )
     args = parser.parse_args()
 
     configs = get_venues_config()
@@ -235,6 +287,8 @@ def main() -> int:
     results = {}
     if not args.no_scrape:
         results = scrape(configs, db)
+    if args.hydrate and args.hydrate.exists():
+        hydrate(configs, db, results, args.hydrate)
     data = export(configs, db, results, prices_from_19hz())
 
     ok = sum(1 for v in data["venues"] if not v["stale"])

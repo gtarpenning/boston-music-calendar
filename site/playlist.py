@@ -343,22 +343,27 @@ class TrackCache:
 def resolve(
     sp: Spotify, names: list[str], cache: TrackCache, today: date
 ) -> tuple[list[dict], int]:
-    """One track per artist (None where nothing matched), and how many were searched."""
-    picks, searched = [], 0
+    """One track per artist (None where nothing matched), and how many were searched.
+
+    If Spotify's quota runs out, searching stops but cached artists still count."""
+    picks, searched, can_search = [], 0, True
     try:
         for listed in names:
             name = clean_name(listed) or listed
             hit = cache.get(name, today)
-            if hit is None and searchable(name):
+            if hit is None and can_search and searchable(name):
                 if searched:
                     time.sleep(SEARCH_PAUSE)
-                hit = cache.put(name, pick_track(name, sp.search_tracks(name)), today)
-                searched += 1
+                try:
+                    found = pick_track(name, sp.search_tracks(name))
+                    hit = cache.put(name, found, today)
+                    searched += 1
+                except QuotaExceeded as e:
+                    log(
+                        f"{e}: stopping after {searched} searches; artists not searched yet are left out this week"
+                    )
+                    can_search = False
             picks.append(hit if hit and hit.get("uri") else None)
-    except QuotaExceeded as e:
-        log(
-            f"{e}: stopping after {searched} searches; unsearched artists are left out this week"
-        )
     finally:
         cache.save()
     return picks, searched
