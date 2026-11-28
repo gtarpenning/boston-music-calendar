@@ -14,6 +14,9 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+# Tests must never read or rotate the real Spotify login (read once at import).
+os.environ["SPOTIFY_TOKEN_FILE"] = str(Path(tempfile.mkdtemp()) / "spotify.json")
+
 
 def load_playlist():
     # "site" is also a stdlib module name, so load the script by path.
@@ -306,6 +309,17 @@ class LoginTest(unittest.TestCase):
             pl.Spotify(login, session, token_file=path).call("GET", "/me")
             self.assertEqual(json.loads(path.read_text())["refresh_token"], "new")
             self.assertEqual(oct(os.stat(path).st_mode & 0o777), "0o600")
+
+    def test_refresh_uses_a_token_the_other_run_just_rotated(self):
+        # After a sleep both calendars run at once; the second must not reuse the
+        # refresh token the first one already traded in.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "spotify.json"
+            pl.save_login({"client_id": "c", "refresh_token": "rotated"}, path)
+            session = FakeSession(lambda *a: Response(200, {"id": "me"}))
+            stale = {"client_id": "c", "refresh_token": "old"}
+            pl.Spotify(stale, session, token_file=path).call("GET", "/me")
+            self.assertEqual(session.calls[0][2]["refresh_token"], "rotated")
 
     def test_missing_login_skips_quietly(self):
         with (

@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import fcntl
 import hashlib
 import importlib.util
 import json
@@ -38,6 +39,7 @@ import sys
 import time
 import unicodedata
 import webbrowser
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -173,6 +175,16 @@ def save_login(login: dict, path: Path = TOKEN_FILE) -> None:
     tmp.replace(path)
 
 
+@contextmanager
+def token_lock(path: Path = TOKEN_FILE):
+    """Hold the shared login while refreshing it. Both calendars use it, and a Mac
+    that slept through Sunday morning starts both jobs at once when it wakes."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path.with_suffix(".lock"), "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)  # released when the file closes
+        yield
+
+
 class Spotify:
     def __init__(self, login: dict, session=None, token_file: Path = TOKEN_FILE):
         self.login = login
@@ -181,29 +193,34 @@ class Spotify:
         self.access = None
 
     def refresh(self) -> None:
-        r = self.session.post(
-            TOKEN_URL,
-            data={
-                "grant_type": "refresh_token",
-                "refresh_token": self.login["refresh_token"],
-                "client_id": self.login["client_id"],
-            },
-            timeout=30,
-        )
-        if r.status_code != 200:
-            raise RuntimeError(
-                f"Spotify refused the saved login ({r.status_code} {r.text[:200]}); "
-                "run `python site/playlist.py auth --client-id ...` again"
+        with token_lock(self.token_file):
+            # The other calendar's run may have rotated the token since we loaded it.
+            self.login = load_login(self.token_file) or self.login
+            r = self.session.post(
+                TOKEN_URL,
+                data={
+                    "grant_type": "refresh_token",
+                    "refresh_token": self.login["refresh_token"],
+                    "client_id": self.login["client_id"],
+                },
+                timeout=30,
             )
-        body = r.json()
-        self.access = body["access_token"]
-        # PKCE logins rotate the refresh token: keep the new one or the next run fails
-        if (
-            body.get("refresh_token")
-            and body["refresh_token"] != self.login["refresh_token"]
-        ):
-            self.login["refresh_token"] = body["refresh_token"]
-            save_login(self.login, self.token_file)
+            if r.status_code != 200:
+                raise RuntimeError(
+                    f"Spotify refused the saved login ({r.status_code} "
+                    f"{r.text[:200]}); run `python site/playlist.py auth "
+                    "--client-id ...` again"
+                )
+            body = r.json()
+            self.access = body["access_token"]
+            # PKCE logins rotate the refresh token: keep the new one or the next
+            # run fails
+            if (
+                body.get("refresh_token")
+                and body["refresh_token"] != self.login["refresh_token"]
+            ):
+                self.login["refresh_token"] = body["refresh_token"]
+                save_login(self.login, self.token_file)
 
     def call(self, method: str, path: str, **kw):
         if not self.access:
