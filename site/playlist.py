@@ -33,6 +33,7 @@ import json
 import os
 import re
 import secrets
+import subprocess
 import sys
 import time
 import unicodedata
@@ -88,6 +89,18 @@ def norm(name: str) -> str:
     s = s.replace("&", " and ")
     s = re.sub(r"^the\s+", "", s.strip())
     return re.sub(r"[\W_]+", "", s)
+
+
+def clean_name(name: str) -> str:
+    """The act's name without listing decorations: "(SF)", "*MOVED*", "presented by X",
+    "SPECIAL GUEST X", "X – Live Hardware EDM". A plain hyphen is left alone, so album
+    nights ("Radiohead - OK Computer : LISTEN") stay unmatched rather than becoming Radiohead.
+    """
+    s = re.sub(r"\([^)]*\)|\[[^\]]*\]|\*[^*]*\*", " ", name)
+    s = re.sub(r"\s+(?:presented\s+by|hosted\s+by)\s+.*$", "", s, flags=re.I)
+    s = re.sub(r"^\s*special\s+guests?\s*:?\s+", "", s, flags=re.I)
+    s = re.sub(r"\s+[–—]\s+.*$", "", s)
+    return re.sub(r"\s+", " ", s).strip(" -–—:,")
 
 
 def searchable(name: str) -> bool:
@@ -280,7 +293,8 @@ def resolve(
     """One track per artist (None where nothing matched), and how many were searched."""
     picks, searched = [], 0
     try:
-        for name in names:
+        for listed in names:
+            name = clean_name(listed) or listed
             hit = cache.get(name, today)
             if hit is None and searchable(name):
                 if searched:
@@ -432,15 +446,22 @@ def authorize(client_id: str) -> None:
             pass
 
     server = HTTPServer(("127.0.0.1", 8888), Callback)
-    server.timeout = 600
+    server.timeout = 5
     print(
         f"Opening Spotify's consent page. If no browser opens, visit:\n{url}\n",
         flush=True,
     )
-    webbrowser.open(url)
-    while not got:
+    # webbrowser can fail silently when run from a background process; macOS `open` doesn't
+    if sys.platform == "darwin":
+        subprocess.run(["open", url], check=False)
+    else:
+        webbrowser.open(url)
+    deadline = time.monotonic() + 600
+    while not got and time.monotonic() < deadline:
         server.handle_request()
     server.server_close()
+    if not got:
+        raise SystemExit("no answer from Spotify's consent page within 10 minutes")
     if got.get("state") != state or "code" not in got:
         raise SystemExit(f"login failed: {got.get('error') or 'state mismatch'}")
 

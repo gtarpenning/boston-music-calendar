@@ -76,6 +76,19 @@ class NamesTest(unittest.TestCase):
         self.assertEqual(pl.norm("AC/DC"), "acdc")
         self.assertNotEqual(pl.norm("The The"), "")
 
+    def test_clean_name(self):
+        cases = {
+            "Skream presented by Goldenvoice": "Skream",
+            "AMTRAC *MOVED TO GREAT NORTHERN*": "AMTRAC",
+            "SEB EL ZIN (Paris | France)": "SEB EL ZIN",
+            "SPECIAL GUEST SEB WILDBLOOD": "SEB WILDBLOOD",
+            "CAMILLIONAIRE (Oakland) – Live Hardware EDM": "CAMILLIONAIRE",
+            "Radiohead - OK Computer : LISTEN": "Radiohead - OK Computer : LISTEN",
+            "Simon & Garfunkel": "Simon & Garfunkel",
+        }
+        for raw, want in cases.items():
+            self.assertEqual(pl.clean_name(raw), want, raw)
+
     def test_searchable(self):
         self.assertTrue(pl.searchable("Streetlight Manifesto"))
         self.assertFalse(pl.searchable("TBA"))
