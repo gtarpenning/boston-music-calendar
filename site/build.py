@@ -41,7 +41,9 @@ from venues_config import (
 
 PROJECT = "boston-music-calendar"  # Cloudflare Pages project -> https://boston-music-calendar.pages.dev
 MIN_OK_SHARE = 0.6  # deploy only if at least this share of venues scraped fine...
-MIN_EVENTS = 100  # ...and at least this many upcoming shows exist (a normal week has ~400)
+MIN_EVENTS = (
+    100  # ...and at least this many upcoming shows exist (a normal week has ~400)
+)
 RETRY_PAUSE = 15  # seconds to let rate limits cool before retrying failed venues
 
 
@@ -112,6 +114,20 @@ def prices_from_19hz():
         return []
 
 
+def playlist_link():
+    """The weekly Spotify playlist (site/playlist.py), once its id is in playlist.json."""
+    try:
+        cfg = json.loads((SITE / "playlist.json").read_text())
+    except FileNotFoundError:
+        return None
+    if not cfg.get("id"):
+        return None
+    return {
+        "name": cfg["name"],
+        "url": f"https://open.spotify.com/playlist/{cfg['id']}",
+    }
+
+
 def export(configs, db: Database, results, listings=()) -> dict:
     names = [c["name"] for c in configs]
     index = {name: i for i, name in enumerate(names)}
@@ -148,6 +164,7 @@ def export(configs, db: Database, results, listings=()) -> dict:
 
     return {
         "generated": datetime.now().astimezone().isoformat(timespec="minutes"),
+        "playlist": playlist_link(),
         "venues": venues,
         "events": [
             {
@@ -175,10 +192,7 @@ def write_dist(data: dict) -> Path:
     # Cache-bust assets and listings by content, so a deploy is never half-cached.
     # app.js reads the version back off its own <script src> to fetch events.json.
     version = hashlib.sha1(
-        b"".join(
-            (dist / f).read_bytes()
-            for f in ("app.js", "site.css", "events.json")
-        )
+        b"".join((dist / f).read_bytes() for f in ("app.js", "site.css", "events.json"))
     ).hexdigest()[:10]
     index = dist / "index.html"
     index.write_text(
