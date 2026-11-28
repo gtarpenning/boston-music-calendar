@@ -280,6 +280,15 @@ a.head::after { content: ""; position: absolute; inset: 0; } /* the whole row is
 .play:hover, .play:focus-visible, .play[data-state="playing"] { color: var(--crimson); }
 .play[data-state="playing"] { transform: scale(1.4); } /* this font's ■ runs small next to ▶ */
 .play:focus-visible { outline: 2px solid var(--crimson); outline-offset: -4px; }
+/* "Spotify": the matched song, or a search for the act. Inline padding widens the hit area. */
+.sp {
+  position: relative; z-index: 1; /* above the row's link */
+  margin: 0 -4px 0 8px; padding: 8px 4px;
+  font-family: var(--sans); font-size: 0.75rem; font-weight: 500; letter-spacing: 0.02em;
+  color: var(--faint); text-decoration: none;
+}
+.sp:hover, .sp:focus-visible { color: var(--crimson); text-decoration: underline; text-underline-offset: 3px; }
+.sp:focus-visible { outline: 2px solid var(--crimson); outline-offset: -6px; }
 /* Long prices are cut off; lift the price above the row link so its full-text tooltip
    shows. app.js passes a click on it through to the link. */
 .linked .price { position: relative; z-index: 1; cursor: pointer; }
@@ -375,6 +384,7 @@ a.head::after { content: ""; position: absolute; inset: 0; } /* the whole row is
   .head { font-size: 1rem; }
   .with { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .play { margin: -12px -14px -12px -2px; padding: 12px 14px; font-size: 0.8125rem; } /* finger-sized */
+  .sp { margin: 0 -8px 0 6px; padding: 12px 8px; font-size: 0.8125rem; }
 
   .foot { padding: 40px 0 48px; }
 }

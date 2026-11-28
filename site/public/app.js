@@ -222,7 +222,7 @@
       : `<span class="head">${esc(head)}</span>`;
     const inner =
       `<span class="time">${esc(clock(e.time))}</span>` +
-      `<span class="acts">${name}${playHtml(head)}` +
+      `<span class="acts">${name}${playHtml(head)}${spotifyHtml(head)}` +
       (rest.length ? `<span class="with">with ${esc(rest.join(", "))}</span>` : "") +
       `</span>` +
       `<span class="where"><span class="venue">${esc(v.name)}</span>` +
@@ -252,6 +252,27 @@
     const s = stateOf(artist);
     return `<button type="button" class="play" data-artist="${esc(artist)}" data-state="${s}" ` +
       `aria-label="${esc(playLabel(s, artist))}" title="Preview">${GLYPH[s]}</button>`;
+  }
+
+  // Every act gets a way into Spotify: the song the playlist matched, or else a search.
+  // A search wants one act's name, so asides like "(of Parliament)" and "Early Show" go,
+  // and "A/ B + C" or "A feat B" searches its first act. A long name left over is an
+  // event title, not an act (as in site/playlist.py's searchable()), so it gets no link.
+  function spotifyHtml(artist) {
+    const t = tracks.get(artist);
+    const act = artist
+      .replace(/\([^)]*\)|\[[^\]]*\]/g, " ")
+      .replace(/[\s–—-]*\b(?:early|late)\s+show\b.*$/i, "")
+      .split(/\s*\/\s+|\s+\/\s*|\s+\+\s+|\s+(?:w\/|feat\.?|ft\.|featuring)\s+/i)[0]
+      .replace(/\s+/g, " ").trim();
+    const words = act.split(" ").length;
+    if (!t && (!act || act === "TBA" || act.length > 60 || words > 6)) return "";
+    const url = t
+      ? `https://open.spotify.com/track/${encodeURIComponent(t[0])}`
+      : `https://open.spotify.com/search/${encodeURIComponent(act)}`;
+    const label = t ? `Open ${artist}'s song in Spotify` : `Search Spotify for ${act}`;
+    return `<a class="sp" href="${esc(url)}" target="_blank" rel="noopener" aria-label="${esc(label)}" ` +
+      `title="${t ? "Open the song in Spotify" : "Search Spotify"}">spotify</a>`;
   }
 
   // Update the buttons in place, so a focused one keeps focus.
