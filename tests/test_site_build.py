@@ -1,6 +1,7 @@
 """Offline tests for site/build.py: price tidying and the events.json export."""
 
 import importlib.util
+import json
 import os
 import re
 import sys
@@ -167,6 +168,19 @@ class ExportTest(unittest.TestCase):
     def test_no_scrape_marks_nothing_stale(self):
         data = self.build.export(self.configs, self.db, {})
         self.assertFalse(any(v["stale"] for v in data["venues"]))
+        self.assertEqual(data["tracks"], {})  # no playlist cache yet: no previews
+
+    def test_headliners_get_the_track_the_playlist_matched(self):
+        cache = {  # site/playlist.py's search cache, keyed by its normalized name
+            "headliner": {"uri": "spotify:track:abc", "isrc": "US1"},
+            "opener": {"uri": "spotify:track:def", "isrc": "US2"},
+            "matinee": {"uri": None, "checked": "2026-01-01"},
+            "yesterday": {"uri": "spotify:track:old", "isrc": "US3"},
+        }
+        Path(self.tmp.name, "spotify-tracks.json").write_text(json.dumps(cache))
+        data = self.build.export(self.configs, self.db, {})
+        # openers, acts with no match, and past shows get no preview
+        self.assertEqual(data["tracks"], {"Headliner": ["abc", "US1"]})
 
     def set_scraped(self, db, venue, when):
         with db.connect() as conn:
