@@ -27,7 +27,7 @@ def display_order(events: List[Event]) -> List[Event]:
 
 
 def numbered_calendar_events(db: Database) -> List[Event]:
-    """The canonical numbered list behind `music pin <n>`: every configured venue's
+    """The canonical numbered list behind `bosmusic pin <n>`: every configured venue's
     events in the calendar window, in display order. Number = index + 1."""
     start, end = calendar_window()
     return display_order(db.get_events(start, end, venues=get_venue_names()))
@@ -126,13 +126,13 @@ class CalendarDisplay:
                 self.terminal.show_info(f"Fetch failed: {result.error}")
             elif result and result.status == "empty":
                 self.terminal.show_info(
-                    "The site loaded but no shows parsed; run `music doctor` to check the scraper"
+                    "The site loaded but no shows parsed; run `bosmusic doctor` to check the scraper"
                 )
             return
 
         self._show(events, f"🎵 {venue_name} Events", results)
         self.terminal.show_info(
-            f"Showing events only from {venue_name}. Use 'music calendar' to see all venues."
+            f"Showing events only from {venue_name}. Use 'bosmusic calendar' to see all venues."
         )
 
     def display_starred_venues_calendar(self, force_refresh: bool = False):
@@ -143,7 +143,7 @@ class CalendarDisplay:
         starred_venues = [v for v in self.db.get_starred_venues() if v in configured]
         if not starred_venues:
             self.terminal.show_error("No venues are currently starred")
-            self.terminal.show_info('💡 Tip: Use "music star <venue>" to star a venue')
+            self.terminal.show_info('💡 Tip: Use "bosmusic star <venue>" to star a venue')
             return
 
         starred_configs = [
@@ -170,5 +170,5 @@ class CalendarDisplay:
             )
         self.terminal.console.print(f"\nTotal: {len(starred_venues)} starred venues")
         self.terminal.show_info(
-            'Use "music unstar <venue>" to unstar a venue or "music calendar" to see all venues'
+            'Use "bosmusic unstar <venue>" to unstar a venue or "bosmusic calendar" to see all venues'
         )

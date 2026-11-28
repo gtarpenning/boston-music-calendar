@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Unified CLI for musiclist project
+Unified CLI for the Boston Music Calendar
 
 Provides both full venue scraping and filtered calendar views.
 """
@@ -27,7 +27,7 @@ def scrape_all_venues():
     from utils.parallel import refresh_venues
 
     terminal = Terminal()
-    terminal.show_header("🎵 Musiclist - Multi-Venue Scraper")
+    terminal.show_header("🎵 Boston Music Calendar")
 
     db = Database()
     results = refresh_venues(
@@ -54,7 +54,7 @@ def scrape_all_venues():
 def tls_hint(results, openssl_version=None):
     """Explain 403s that come from an outdated TLS stack rather than the site.
 
-    Cloudflare-protected venue sites (Rickshaw Stop, as of 2026-11) reject
+    Cloudflare-protected venue sites reject
     OpenSSL 1.x handshakes whatever the headers, so on an old Python the
     venue fails every time while working fine on a current one.
     """
@@ -69,7 +69,7 @@ def tls_hint(results, openssl_version=None):
     return (
         f"{', '.join(blocked)} refused this Python's TLS stack "
         f"(Python {sys.version.split()[0]}, {openssl_version.split('  ')[0]}). "
-        "Reinstall musiclist under Python 3.12+ (newer OpenSSL) to fix."
+        "Reinstall boston-music-calendar under Python 3.12+ (newer OpenSSL) to fix."
     )
 
 
@@ -149,7 +149,7 @@ def run_doctor(venue_filter: str = None) -> int:
 def setup_parser():
     """Set up command line argument parser"""
     parser = argparse.ArgumentParser(
-        description="Musiclist - Multi-venue music event scraper for San Francisco",
+        description="Boston Music Calendar - live music in Boston, Cambridge and Somerville",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
@@ -158,22 +158,22 @@ Examples:
   %(prog)s calendar --force-refresh # Force scrape all venues (bypass cache)
   %(prog)s scrape               # Scrape all venues and show all events
   %(prog)s doctor               # Live-check every venue scraper (exit 1 if any broke)
-  %(prog)s doctor chapel        # Live-check one venue
-  %(prog)s venue rickshaw       # Show events only from Rickshaw Stop (fuzzy matching)
-  %(prog)s rickshaw             # Same thing: any non-command word is a venue name
-  %(prog)s venue "great american" # Show events only from Great American Music Hall
+  %(prog)s doctor sinclair      # Live-check one venue
+  %(prog)s venue lilypad        # Show events only from The Lilypad (fuzzy matching)
+  %(prog)s lilypad              # Same thing: any non-command word is a venue name
+  %(prog)s venue "middle east"  # Show events only from The Middle East
   %(prog)s pin 5                # Pin event number 5
   %(prog)s pin "Arctic Monkeys" # Pin event by artist name
   %(prog)s unpin 3              # Unpin event number 3
   %(prog)s pinned               # Show all pinned events
-  %(prog)s star warfield        # Star a venue (fuzzy matching)
-  %(prog)s unstar warfield      # Unstar a venue
+  %(prog)s star sinclair        # Star a venue (fuzzy matching)
+  %(prog)s unstar sinclair      # Unstar a venue
   %(prog)s starred              # Show events from starred venues + list starred venues
   %(prog)s --list-venues        # Show available venues
-  %(prog)s --star-venue "The Warfield"     # Star a venue
-  %(prog)s --unstar-venue "The Warfield"   # Unstar a venue
+  %(prog)s --star-venue "The Sinclair"     # Star a venue
+  %(prog)s --unstar-venue "The Sinclair"   # Unstar a venue
 
-Data lives in ~/.musiclist (override with MUSICLIST_HOME) and is refreshed
+Data lives in ~/.bosmusic (override with BOSMUSIC_HOME) and is refreshed
 every 24 hours. Pins and stars are preserved across refreshes.
         """,
     )
@@ -198,7 +198,7 @@ every 24 hours. Pins and stars are preserved across refreshes.
     )
     venue_parser.add_argument(
         "venue_name",
-        help="Venue name (supports partial matches like 'rickshaw' for 'Rickshaw Stop')",
+        help="Venue name (supports partial matches like 'lilypad' for 'The Lilypad')",
     )
     venue_parser.add_argument(
         "--force-refresh",
@@ -418,7 +418,7 @@ def handle_pin_event(target: str):
             print(
                 f"  {pin_status} #{event_number}: {event.artists_display} at {event.venue} on {event.date.strftime('%b %d')}"
             )
-        print(f"💡 Use event number to pin a specific event: music pin {matches[0][0]}")
+        print(f"💡 Use event number to pin a specific event: bosmusic pin {matches[0][0]}")
 
 
 def handle_unpin_event(target: str):
@@ -481,7 +481,7 @@ def handle_unpin_event(target: str):
                 f"  📌 #{event_number}: {event.artists_display} at {event.venue} on {event.date.strftime('%b %d')}"
             )
         print(
-            f"💡 Use event number to unpin a specific event: music unpin {pinned_matches[0][0]}"
+            f"💡 Use event number to unpin a specific event: bosmusic unpin {pinned_matches[0][0]}"
         )
 
 
@@ -538,7 +538,7 @@ def handle_star_venue_command(venue_input: str):
             starred = " ⭐" if venue in starred_venues else ""
             print(f"  {i}. {venue}{starred}")
         print(
-            f"💡 Be more specific: try 'music star {venue_match[0].split()[0].lower()}'"
+            f"💡 Be more specific: try 'bosmusic star {venue_match[0].split()[0].lower()}'"
         )
         return
 
@@ -569,7 +569,7 @@ def handle_unstar_venue_command(venue_input: str):
             starred = " ⭐" if venue in starred_venues else ""
             print(f"  {i}. {venue}{starred}")
         print(
-            f"💡 Be more specific: try 'music unstar {venue_match[0].split()[0].lower()}'"
+            f"💡 Be more specific: try 'bosmusic unstar {venue_match[0].split()[0].lower()}'"
         )
         return
 
@@ -598,8 +598,8 @@ def show_pinned_events():
     if not pinned_events:
         print("📌 No events are currently pinned")
         print()
-        print('💡 Tip: Use "music pin <number>" to pin an event from the calendar view')
-        print('💡 Or use "music pin "Artist Name"" to pin by artist name')
+        print('💡 Tip: Use "bosmusic pin <number>" to pin an event from the calendar view')
+        print('💡 Or use "bosmusic pin "Artist Name"" to pin by artist name')
         return
 
     terminal = Terminal()
@@ -638,7 +638,7 @@ def show_venue_calendar(venue_name: str, force_refresh: bool = False):
             starred = " ⭐" if venue in starred_venues else ""
             print(f"  {i}. {venue}{starred}")
         print(
-            f"💡 Be more specific: try 'music venue {venue_match[0].split()[0].lower()}'"
+            f"💡 Be more specific: try 'bosmusic venue {venue_match[0].split()[0].lower()}'"
         )
         return
 
@@ -648,7 +648,7 @@ def show_venue_calendar(venue_name: str, force_refresh: bool = False):
 
 
 def venue_shortcut(argv, parser):
-    """`music kilowatt` / `music great american` -> `music venue "<words>"`.
+    """`bosmusic lilypad` / `bosmusic middle east` -> `bosmusic venue "<words>"`.
 
     Applies only when the first word isn't a subcommand or option, so every
     existing command parses exactly as before.

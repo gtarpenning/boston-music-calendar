@@ -22,12 +22,8 @@ def _today() -> str:
 
 class Database:
     def __init__(self, db_path: Optional[str] = None):
-        is_default = db_path is None
         self.db_path = Path(db_path) if db_path else default_db_path()
-        is_new = not self.db_path.exists()
         self.init_database()
-        if is_default and is_new:
-            self._import_legacy_from_cwd()
 
     @contextmanager
     def connect(self):
@@ -98,73 +94,6 @@ class Database:
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_venues_starred ON venues (starred)"
             )
-
-    # ------------------------------------------------------------------ legacy import
-
-    def _import_legacy_from_cwd(self):
-        """Older versions kept musiclist.db in whatever directory `music` ran from.
-        On first run, carry stars and upcoming pins over from one found in the CWD."""
-        legacy = Path.cwd() / "musiclist.db"
-        try:
-            if legacy.exists() and legacy.resolve() != self.db_path.resolve():
-                self.import_legacy(legacy)
-        except Exception:
-            pass  # A broken legacy file must never stop the app from starting
-
-    def import_legacy(self, legacy_path) -> dict:
-        """Import starred venues and upcoming pinned events from another database file."""
-        src = sqlite3.connect(f"file:{legacy_path}?mode=ro", uri=True)
-        src.row_factory = sqlite3.Row
-        try:
-            venue_cols = {row[1] for row in src.execute("PRAGMA table_info(venues)")}
-            event_cols = {row[1] for row in src.execute("PRAGMA table_info(events)")}
-            stars = []
-            if "starred" in venue_cols:
-                stars = [
-                    dict(r)
-                    for r in src.execute(
-                        "SELECT name, base_url, calendar_path FROM venues WHERE starred"
-                    )
-                ]
-            pins = []
-            if "pinned" in event_cols:
-                pins = [
-                    dict(r)
-                    for r in src.execute(
-                        """SELECT e.date, e.time, e.artists, e.url, e.cost,
-                                   v.name, v.base_url, v.calendar_path
-                            FROM events e JOIN venues v ON e.venue_id = v.id
-                            WHERE e.pinned AND e.date >= ?""",
-                        (_today(),),
-                    )
-                ]
-        finally:
-            src.close()
-
-        for row in stars:
-            self.save_venue(
-                Venue(row["name"], row["base_url"], row["calendar_path"] or "/")
-            )
-            self.star_venue(row["name"])
-
-        with self.connect() as conn:
-            for row in pins:
-                venue_id = self.save_venue(
-                    Venue(row["name"], row["base_url"], row["calendar_path"] or "/")
-                )
-                conn.execute(
-                    """INSERT OR IGNORE INTO events (venue_id, date, time, artists, url, cost, pinned)
-                       VALUES (?, ?, ?, ?, ?, ?, 1)""",
-                    (
-                        venue_id,
-                        row["date"],
-                        row["time"],
-                        row["artists"],
-                        row["url"],
-                        row["cost"],
-                    ),
-                )
-        return {"stars": len(stars), "pins": len(pins)}
 
     # ------------------------------------------------------------------ venues
 

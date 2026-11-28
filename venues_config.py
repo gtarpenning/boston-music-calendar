@@ -1,38 +1,29 @@
 #!/usr/bin/env python3
 """
-Centralized venue configuration for the musiclist project.
+Centralized venue configuration for the Boston Music Calendar.
 
 This configuration is used by:
 - cli.py for scraping and calendar display
-- `music doctor` for live scraper health checks
+- `bosmusic doctor` for live scraper health checks
+- site/build.py for the website
 - tests/ for fixture-driven parser tests
 
 Adding a venue usually means picking the platform scraper that matches its
-site (TicketWeb, SeeTickets, JSON-LD, DICE, Rockhouse) and adding a line
-here, with its kind and city (see VENUE_KINDS); write a dedicated scraper
-only for one-off sites.
+site (TicketWeb, JSON-LD, DICE, Squarespace, AEG, SeeTickets, Rockhouse)
+and adding an entry here with its kind, city and area (see VENUE_KINDS);
+write a dedicated scraper only for one-off sites.
 """
 
 import unicodedata
 
 from scrapers import (
-    AnotherPlanetScraper,
-    AudioNightclubScraper,
-    BottomOfTheHillScraper,
-    CafeDuNordScraper,
+    AegJsonScraper,
+    AegPageScraper,
     DiceScraper,
-    DnaLoungeScraper,
-    Folsom1015Scraper,
-    GrayAreaScraper,
     JsonLdScraper,
     NineteenHzScraper,
-    PublicWorksScraper,
-    RegencyBallroomScraper,
-    RockhouseScraper,
-    SeeTicketsScraper,
-    SwedishAmericanHallScraper,
+    SquarespaceScraper,
     TicketWebScraper,
-    WarfieldScraper,
 )
 
 # Number of venues to scrape in parallel
@@ -40,286 +31,135 @@ DEFAULT_MAX_WORKERS = 8
 
 # Every venue has a "kind" (the website's type filter, in this order):
 #   bar    a bar with a stage          club   a dance club
-#   small  rooms up to ~500 people     mid    ~500-1,500 (August Hall, the Fillmore)
+#   small  rooms up to ~600 people     mid    ~600-1,500
 #   large  ~1,500 and up               arena  arenas and stadiums
 #   other  arts and community spaces
-# and a "city" when it isn't San Francisco (the website's city selector).
+# and a "city" (the website's city filter; all cities are shown by default).
 VENUE_KINDS = ["bar", "club", "small", "mid", "large", "arena", "other"]
-CITIES = ["San Francisco", "Oakland", "Berkeley"]
-DEFAULT_CITY = "San Francisco"
+CITIES = ["Boston", "Cambridge", "Somerville"]
+DEFAULT_CITY = "Boston"
 
 
 VENUES_CONFIG = [
-    # --- TicketWeb plugin --------------------------------------------------
+    # --- Cambridge -----------------------------------------------------------
     {
-        "name": "The Independent",
-        "area": "NoPa",
+        "name": "The Middle East",
+        "area": "Central Square",
         "kind": "small",
-        "base_url": "https://www.theindependentsf.com",
-        # /calendar/ is an AJAX widget; the homepage carries the full list
+        "city": "Cambridge",
+        "base_url": "https://mideastclub.com",
+        # Upstairs, Downstairs, Corner/Bakery and ZuZu; Sonia is listed on its own
         "calendar_path": "/",
-        "scraper_class": TicketWebScraper,
+        "scraper_class": TicketWebScraper.for_room("Middle East"),
     },
     {
-        "name": "August Hall",
-        "area": "Union Square",
-        "kind": "mid",
-        "base_url": "https://www.augusthallsf.com",
-        "calendar_path": "/events/",
-        "scraper_class": TicketWebScraper,
-    },
-    {
-        "name": "Brick & Mortar Music Hall",
-        "area": "Mission",
+        "name": "Sonia",
+        "area": "Central Square",
         "kind": "small",
-        "base_url": "https://www.brickandmortarmusic.com",
-        "calendar_path": "/calendar/",
-        "scraper_class": TicketWebScraper,
+        "city": "Cambridge",
+        "base_url": "https://mideastclub.com",
+        "calendar_path": "/",
+        "home_url": "https://mideastclub.com",
+        "scraper_class": TicketWebScraper.for_room("Sonia"),
     },
     {
-        "name": "Neck of the Woods",
-        "area": "Inner Richmond",
+        "name": "The Sinclair",
+        "area": "Harvard Square",
         "kind": "small",
-        "base_url": "https://www.neckofthewoodssf.com",
-        "calendar_path": "/calendar/",
-        "scraper_class": TicketWebScraper,
+        "city": "Cambridge",
+        "base_url": "https://www.sinclaircambridge.com",
+        "calendar_path": "/",
+        "scraper_class": AegPageScraper,
     },
     {
-        "name": "Bimbo's 365 Club",
-        "area": "North Beach",
-        "kind": "mid",
-        "base_url": "https://bimbos365club.com",
-        "calendar_path": "/shows/",
-        "scraper_class": TicketWebScraper,
-    },
-    # --- SeeTickets plugin -------------------------------------------------
-    {
-        "name": "The Chapel",
-        "area": "Mission",
-        "kind": "small",
-        "base_url": "https://thechapelsf.com",
-        "calendar_path": "/calendar/",
-        "scraper_class": SeeTicketsScraper,
-    },
-    {
-        "name": "Rickshaw Stop",
-        "area": "Hayes Valley",
-        "kind": "small",
-        "base_url": "https://rickshawstop.com",
-        "calendar_path": "/calendar/",
-        "scraper_class": SeeTicketsScraper,
-    },
-    {
-        "name": "Hotel Utah Saloon",
-        "area": "SoMa",
+        "name": "Lizard Lounge",
+        "area": "Harvard Square",
         "kind": "bar",
-        "base_url": "https://hotelutah.com",
+        "city": "Cambridge",
+        "base_url": "https://lizardloungeclub.com",
+        # month view; its JSON-LD covers the rest of this month
         "calendar_path": "/calendar/",
-        "scraper_class": SeeTicketsScraper,
+        "scraper_class": JsonLdScraper,
     },
-    # --- schema.org JSON-LD ------------------------------------------------
     {
-        "name": "The Fillmore",
-        "area": "Fillmore",
-        "kind": "mid",
-        "base_url": "https://www.thefillmore.com",
+        "name": "The Lilypad",
+        "area": "Inman Square",
+        "kind": "small",
+        "city": "Cambridge",
+        "base_url": "https://www.lilypadinman.com",
+        "calendar_path": "/",
+        "scraper_class": SquarespaceScraper,
+    },
+    # --- Somerville ------------------------------------------------------------
+    {
+        "name": "ONCE Somerville",
+        "area": "Boynton Yards",
+        "kind": "small",
+        "city": "Somerville",
+        "base_url": "https://oncesomerville.com",
+        "calendar_path": "/",
+        "scraper_class": DiceScraper,
+    },
+    # --- Boston ----------------------------------------------------------------
+    {
+        "name": "House of Blues Boston",
+        "area": "Fenway",
+        "kind": "large",
+        "city": "Boston",
+        "base_url": "https://boston.houseofblues.com",
         "calendar_path": "/shows",
         "scraper_class": JsonLdScraper,
     },
     {
-        "name": "The Masonic",
-        "area": "Nob Hill",
+        "name": "Roadrunner",
+        "area": "Brighton",
         "kind": "large",
-        "base_url": "https://www.sfmasonic.com",
-        "calendar_path": "/shows",
-        "scraper_class": JsonLdScraper,
-    },
-    {
-        "name": "The Midway",
-        "area": "Dogpatch",
-        "kind": "club",
-        "base_url": "https://themidwaysf.com",
-        "calendar_path": "/events/",
-        "scraper_class": JsonLdScraper,
-    },
-    # --- DICE widget -------------------------------------------------------
-    {
-        "name": "Kilowatt",
-        "area": "Mission",
-        "kind": "bar",
-        "base_url": "https://kilowattbar.com",
-        "calendar_path": "/events",
-        "scraper_class": DiceScraper,
-    },
-    {
-        "name": "The Knockout",
-        "area": "Mission",
-        "kind": "bar",
-        "base_url": "https://theknockoutsf.com",
+        "city": "Boston",
+        "base_url": "https://www.roadrunnerboston.com",
         "calendar_path": "/",
-        "scraper_class": DiceScraper,
+        "scraper_class": AegJsonScraper,
     },
-    {
-        "name": "Halcyon",
-        "area": "SoMa",
-        "kind": "club",
-        "base_url": "https://halcyon-sf.com",
-        "calendar_path": "/main/",
-        "scraper_class": DiceScraper,
-    },
-    # --- one-off sites -----------------------------------------------------
-    {
-        "name": "Café du Nord",
-        "area": "Upper Market",
-        "kind": "small",
-        "base_url": "https://cafedunord.com",
-        "calendar_path": "/shows",
-        "scraper_class": CafeDuNordScraper,
-    },
-    {
-        "name": "Swedish American Hall",
-        "area": "Upper Market",
-        "kind": "small",
-        "base_url": "https://cafedunord.com",
-        "calendar_path": "/shows",
-        "scraper_class": SwedishAmericanHallScraper,
-    },
-    {
-        "name": "Bill Graham Civic Auditorium",
-        "area": "Civic Center",
-        "kind": "large",
-        "base_url": "https://billgrahamcivic.com",
-        "calendar_path": "/event-listing/",
-        "scraper_class": AnotherPlanetScraper,
-    },
-    {
-        "name": "The Warfield",
-        "area": "Mid-Market",
-        "kind": "large",
-        "base_url": "https://www.thewarfieldtheatre.com",
-        "calendar_path": "/events/",
-        "scraper_class": WarfieldScraper,
-    },
-    {
-        "name": "The Regency Ballroom",
-        "area": "Polk Gulch",
-        "kind": "mid",
-        "base_url": "https://www.theregencyballroom.com",
-        "calendar_path": "/shows/",
-        "scraper_class": RegencyBallroomScraper,
-    },
-    {
-        "name": "Great American Music Hall",
-        "area": "Tenderloin",
-        "kind": "mid",
-        "base_url": "https://gamh.com",
-        "calendar_path": "/calendar/",
-        "scraper_class": SeeTicketsScraper,
-    },
-    {
-        "name": "Bottom of the Hill",
-        "area": "Potrero Hill",
-        "kind": "small",
-        "base_url": "https://www.bottomofthehill.com",
-        "calendar_path": "/calendar.html",
-        "scraper_class": BottomOfTheHillScraper,
-    },
-    {
-        "name": "Public Works",
-        "area": "Mission",
-        "kind": "club",
-        "base_url": "https://publicsf.com",
-        "calendar_path": "/calendar/",
-        "scraper_class": PublicWorksScraper,
-    },
-    {
-        "name": "1015 Folsom",
-        "area": "SoMa",
-        "kind": "club",
-        "base_url": "https://1015.com",
-        "calendar_path": "/calendar/",
-        "scraper_class": Folsom1015Scraper,
-    },
-    {
-        "name": "DNA Lounge",
-        "area": "SoMa",
-        "kind": "club",
-        "base_url": "https://www.dnalounge.com",
-        "calendar_path": "/calendar/latest.html",
-        "scraper_class": DnaLoungeScraper,
-    },
-    {
-        "name": "Audio Nightclub",
-        "area": "SoMa",
-        "kind": "club",
-        "base_url": "https://m.audiosf.com",
-        "calendar_path": "/events/",
-        "scraper_class": AudioNightclubScraper,
-    },
-    {
-        "name": "Boom Boom Room",
-        "area": "Fillmore",
-        "kind": "club",
-        "base_url": "https://boomboomroom.com",
-        "calendar_path": "/",
-        "scraper_class": RockhouseScraper,
-    },
-    {
-        "name": "Gray Area",
-        "area": "Mission",
-        "kind": "other",
-        "base_url": "https://grayarea.org",
-        "calendar_path": "/visit/events/",
-        "scraper_class": GrayAreaScraper,
-    },
-    # Clubs without a scrapable calendar of their own, read from 19hz.info.
+    # Clubs without a readable calendar of their own, read from 19hz.info.
     # home_url is what the website links to (the calendar URL is 19hz's page).
     {
-        "name": "The Great Northern",
-        "area": "SoMa",
+        "name": "Royale",
+        "area": "Theater District",
         "kind": "club",
+        "city": "Boston",
         "base_url": "https://19hz.info",
-        "calendar_path": "/eventlisting_BayArea.php",
-        "home_url": "https://www.thegreatnorthernsf.com/",
+        "calendar_path": "/eventlisting_Massachusetts.php",
+        "home_url": "https://royaleboston.com",
         "scraper_class": NineteenHzScraper,
     },
     {
-        "name": "Monarch",
-        "area": "SoMa",
+        "name": "Big Night Live",
+        "area": "West End",
         "kind": "club",
+        "city": "Boston",
         "base_url": "https://19hz.info",
-        "calendar_path": "/eventlisting_BayArea.php",
-        "home_url": "https://www.monarchsf.com/",
+        "calendar_path": "/eventlisting_Massachusetts.php",
+        "home_url": "https://bignightlive.com",
         "scraper_class": NineteenHzScraper,
     },
-    # --- East Bay ------------------------------------------------------------
     {
-        "name": "Fox Theater",
-        "area": "Uptown",
-        "kind": "large",
-        "city": "Oakland",
-        "base_url": "https://thefoxoakland.com",
-        # /calendar/ is a JS grid; the homepage carries the full list
-        "calendar_path": "/",
-        "scraper_class": AnotherPlanetScraper,
+        "name": "The Grand",
+        "area": "Seaport",
+        "kind": "club",
+        "city": "Boston",
+        "base_url": "https://19hz.info",
+        "calendar_path": "/eventlisting_Massachusetts.php",
+        "home_url": "https://www.thegrandboston.com",
+        "scraper_class": NineteenHzScraper,
     },
     {
-        "name": "Thee Stork Club",
-        "area": "Uptown",
-        "kind": "bar",
-        "city": "Oakland",
-        "base_url": "https://theestorkclub.com",
-        "calendar_path": "/calendar/",
-        "scraper_class": SeeTicketsScraper,
-    },
-    {
-        "name": "Greek Theatre",
-        "area": "UC Berkeley",
-        "kind": "large",
-        "city": "Berkeley",
-        "base_url": "https://thegreekberkeley.com",
-        "calendar_path": "/event-listing/",
-        "scraper_class": AnotherPlanetScraper,
+        "name": "Bijou",
+        "area": "Theater District",
+        "kind": "club",
+        "city": "Boston",
+        "base_url": "https://19hz.info",
+        "calendar_path": "/eventlisting_Massachusetts.php",
+        "home_url": "https://www.bijouboston.com",
+        "scraper_class": NineteenHzScraper,
     },
 ]
 

@@ -34,6 +34,9 @@ HEADER_PROFILES = [
     },
 ]
 
+# Every venue is in Boston, Cambridge or Somerville; event times are local.
+LOCAL_TZ = "America/New_York"
+
 REQUEST_TIMEOUT = 15
 FETCH_ROUNDS = 3  # passes over HEADER_PROFILES before giving up
 
@@ -109,7 +112,7 @@ class BaseScraper(ABC):
                     response = requests.get(
                         url, params=params, headers=profile, timeout=REQUEST_TIMEOUT
                     )
-                    # bot filters: Cloudflare 403s, the Warfield's AXS front end 406s
+                    # bot filters: Cloudflare 403s, AXS front ends 406
                     if response.status_code in (403, 406, 429, 503):
                         last_error = f"HTTP {response.status_code}"
                         continue
@@ -360,7 +363,7 @@ class BaseScraper(ABC):
             try:
                 from zoneinfo import ZoneInfo
 
-                dt = dt.astimezone(ZoneInfo("America/Los_Angeles"))
+                dt = dt.astimezone(ZoneInfo(LOCAL_TZ))
             except Exception:
                 pass
         event_time = dt.time().replace(tzinfo=None, microsecond=0)
@@ -451,9 +454,9 @@ class BaseScraper(ABC):
         for separator in [", ", ",", " & ", " AND ", " WITH ", " w/ "]:
             if separator in artist_text:
                 parts = [part.strip() for part in artist_text.split(separator)]
-                return self.dedupe_artists(p.upper() for p in parts if p.strip())
+                return self.dedupe_artists(p for p in parts if p.strip())
 
-        return [artist_text.upper()]
+        return [artist_text]
 
     def split_lineup(self, text: str) -> List[str]:
         """Split a free-text lineup on unambiguous separators (keeps 'Simon & Garfunkel' intact)."""

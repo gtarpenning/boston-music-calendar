@@ -1,20 +1,20 @@
 #!/bin/bash
 # Install or update the LaunchAgent that rebuilds and redeploys the site
-# every Sunday at 9:00. Safe to re-run; it replaces the previous install.
+# every Sunday at 10:00 (an hour after the SF site's job). Safe to re-run; it replaces the previous install.
 #
 #   site/install-weekly.sh                 # track main
-#   MUSICLIST_BRANCH=x site/install-weekly.sh
+#   BOSMUSIC_BRANCH=x site/install-weekly.sh
 #   site/install-weekly.sh --uninstall
 #
-# Logs: ~/.musiclist-site/weekly.log
-# Run now: launchctl kickstart gui/$(id -u)/local.musiclist-site
+# Logs: ~/.bosmusic-site/weekly.log
+# Run now: launchctl kickstart gui/$(id -u)/local.bosmusic-site
 set -euo pipefail
 
-LABEL="local.musiclist-site"
-SITE_HOME="$HOME/.musiclist-site"
+LABEL="local.bosmusic-site"
+SITE_HOME="$HOME/.bosmusic-site"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 DOMAIN="gui/$(id -u)"
-BRANCH="${MUSICLIST_BRANCH:-main}"
+BRANCH="${BOSMUSIC_BRANCH:-main}"
 
 launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
 
@@ -43,7 +43,7 @@ cat > "$PLIST" <<PLIST
   <string>$SITE_HOME</string>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>MUSICLIST_BRANCH</key>
+    <key>BOSMUSIC_BRANCH</key>
     <string>$BRANCH</string>
   </dict>
   <key>StartCalendarInterval</key>
@@ -51,7 +51,7 @@ cat > "$PLIST" <<PLIST
     <key>Weekday</key>
     <integer>0</integer>
     <key>Hour</key>
-    <integer>9</integer>
+    <integer>10</integer>
     <key>Minute</key>
     <integer>0</integer>
   </dict>
@@ -67,6 +67,6 @@ PLIST
 
 plutil -lint "$PLIST" >/dev/null
 launchctl bootstrap "$DOMAIN" "$PLIST"
-echo "installed $LABEL: Sundays 9:00, branch $BRANCH"
+echo "installed $LABEL: Sundays 10:00, branch $BRANCH"
 echo "  log:     $SITE_HOME/weekly.log"
 echo "  run now: launchctl kickstart $DOMAIN/$LABEL"

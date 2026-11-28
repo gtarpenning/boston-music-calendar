@@ -1,3 +1,5 @@
+"""AEG Presents venue sites that load their list from an events.json feed."""
+
 from datetime import datetime, date, time as dt_time
 from typing import List, Optional
 from bs4 import BeautifulSoup
@@ -8,13 +10,13 @@ from models import Event
 from .base import BaseScraper
 
 
-class RegencyBallroomScraper(BaseScraper):
+class AegJsonScraper(BaseScraper):
     def parse_events(self, html_content: str) -> List[Event]:
-        """Parse events from The Regency Ballroom's shows page"""
+        """Parse events from an AEG venue's page via its events.json feed (Roadrunner)"""
         soup = BeautifulSoup(html_content, "html.parser")
         events = []
 
-        # The Regency Ballroom uses AXS/AEG system with JSON API
+        # AEG sites point a c-axs-events__container at a JSON feed
         # Look for the JSON API endpoint in the HTML
         axs_section = soup.find("div", class_="c-axs-events__container")
 
@@ -108,7 +110,7 @@ class RegencyBallroomScraper(BaseScraper):
             # Main headliner
             headliner = title_data.get("headlinersText")
             if headliner and headliner.strip():
-                artists.append(headliner.strip().upper())
+                artists.append(headliner.strip())
 
             # Supporting acts
             supporting = title_data.get("supportingText")
@@ -127,7 +129,7 @@ class RegencyBallroomScraper(BaseScraper):
             if not artists:
                 event_title = title_data.get("eventTitleText")
                 if event_title and event_title.strip():
-                    artists.append(event_title.strip().upper())
+                    artists.append(event_title.strip())
 
             if not artists:
                 return None
@@ -171,13 +173,18 @@ class RegencyBallroomScraper(BaseScraper):
             if event_url:
                 return event_url
 
-        # Fallback: construct URL from event ID
+        # The AXS ticket page, then the venue's own page for the event
+        ticketing = event_data.get("ticketing") or {}
+        if isinstance(ticketing, dict):
+            ticket_url = ticketing.get("eventUrl") or ticketing.get("url")
+            if ticket_url:
+                return ticket_url
+
         event_id = event_data.get("eventId")
         if event_id:
-            return f"https://www.theregencyballroom.com/events/{event_id}/"
+            return f"{self.venue.base_url}events/detail/{event_id}"
 
-        # Ultimate fallback
-        return "https://www.theregencyballroom.com/shows/"
+        return self.find_calendar_url()
 
     def _is_valid_event_element(self, element) -> bool:
         """Check if element contains valid event data"""
@@ -192,7 +199,7 @@ class RegencyBallroomScraper(BaseScraper):
         return self.parse_single_event(element)
 
     def _extract_date(self, element) -> Optional[date]:
-        """Extract date from Regency Ballroom event element"""
+        """Extract date from an AEG event element"""
         # Look for date information in various formats
         date_text = ""
 
@@ -248,7 +255,7 @@ class RegencyBallroomScraper(BaseScraper):
         return None
 
     def _extract_time(self, element) -> Optional[dt_time]:
-        """Extract time from Regency Ballroom event element"""
+        """Extract time from an AEG event element"""
         # Look for time information
         time_selectors = [
             {"class": re.compile(r".*time.*", re.I)},
@@ -279,7 +286,7 @@ class RegencyBallroomScraper(BaseScraper):
         return None
 
     def _extract_artists(self, element) -> List[str]:
-        """Extract artist names from Regency Ballroom event element"""
+        """Extract artist names from an AEG event element"""
         artists = []
 
         # Look for artist information in various selectors
@@ -318,7 +325,7 @@ class RegencyBallroomScraper(BaseScraper):
         return artists
 
     def _extract_url(self, element) -> Optional[str]:
-        """Extract event URL from Regency Ballroom event element"""
+        """Extract event URL from an AEG event element"""
         # Look for links within the event element
         link = element.find("a", href=True)
         if link:
@@ -345,5 +352,5 @@ class RegencyBallroomScraper(BaseScraper):
         return "https://www.theregencyballroom.com/shows/"
 
     def _extract_cost(self, element) -> Optional[str]:
-        """Extract ticket cost from Regency Ballroom event element"""
+        """Extract ticket cost from an AEG event element"""
         return self.extract_cost_generic(element)

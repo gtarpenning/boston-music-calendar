@@ -1,10 +1,11 @@
 """schema.org Event data embedded as JSON-LD.
 
 The most drift-resistant source there is: sites keep it valid for search
-engines through redesigns. Used for The Midway, The Fillmore and The
-Masonic.
+engines through redesigns. Used for House of Blues Boston and Lizard
+Lounge (The Events Calendar for WordPress).
 """
 
+import html
 import json
 import re
 from typing import Iterable, List, Optional
@@ -18,10 +19,13 @@ from .base import BaseScraper
 
 # Bundles and upsells that Live Nation lists alongside real shows
 SKIP_NAMES = re.compile(
-    r"\b(parking|upgrade|add[- ]?on|package|multi[- ]?show|gift card|merch)\b|\(\d+\)\s*show ticket",
+    r"\b(parking|upgrade|add[- ]?on|package|multi[- ]?show|gift card|merch|season tickets?|waitlist)\b"
+    r"|\(\d+\)\s*show ticket",
     re.I,
 )
 STATUS_SKIP = ("EventCancelled",)
+# Some WordPress themes emit the schema type where the performer's name belongs
+PLACEHOLDER_PERFORMERS = {"organization", "person", "performinggroup", "musicgroup", "thing"}
 
 
 def _iter_events(node) -> Iterable[dict]:
@@ -57,7 +61,7 @@ class JsonLdScraper(BaseScraper):
         return events
 
     def _to_event(self, item: dict) -> Optional[Event]:
-        name = self.clean_text(item.get("name") or "")
+        name = self.clean_text(html.unescape(item.get("name") or ""))
         if not name or SKIP_NAMES.search(name):
             return None
         if any(s in str(item.get("eventStatus", "")) for s in STATUS_SKIP):
@@ -95,8 +99,13 @@ class JsonLdScraper(BaseScraper):
         performers = performers if isinstance(performers, list) else [performers]
         for p in performers:
             pname = p.get("name") if isinstance(p, dict) else p
-            if isinstance(pname, str) and pname.strip().lower() not in headline.lower():
-                artists.append(pname.strip())
+            if not isinstance(pname, str):
+                continue
+            pname = html.unescape(pname).strip()
+            if pname.lower() in PLACEHOLDER_PERFORMERS:
+                continue
+            if pname and pname.lower() not in headline.lower():
+                artists.append(pname)
         return artists
 
     def _price(self, item: dict) -> Optional[str]:
