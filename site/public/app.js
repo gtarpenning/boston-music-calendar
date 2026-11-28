@@ -1,19 +1,17 @@
-// SF Music Calendar: renders events.json (written by site/build.py) as a filterable day list.
+// Boston Music Calendar: renders events.json (written by site/build.py) as a filterable day list.
 (() => {
   "use strict";
 
-  const TZ = "America/Los_Angeles";
-  const STORE = { venues: "sfmc.venues", city: "sfmc.city", kinds: "sfmc.kinds" };
+  const TZ = "America/New_York";
+  const STORE = { venues: "bmc.venues", city: "bmc.city", kinds: "bmc.kinds" };
   const WHENS = ["all", "tonight", "weekend", "date"];
   const OLD_AFTER_DAYS = 9; // the job runs weekly; past this the refresh is probably stuck
-  const HOME = "sf"; // the city shown until another is ticked
-  const EAST_BAY = ["Oakland", "Berkeley"]; // all of these ticked reads "East Bay"
   // venue kinds (venues_config.py), in filter order
   const KINDS = {
-    bar: "bars", club: "clubs", small: "small venues", mid: "mid-size venues",
-    large: "large venues", arena: "arenas", other: "other",
+    bar: "Bars", club: "Clubs", small: "Small venues", mid: "Mid-size venues",
+    large: "Large venues", arena: "Arenas", other: "Other",
   };
-  const KIND_SHORT = { small: "small", mid: "mid-size", large: "large" }; // phone button labels
+  const KIND_SHORT = { small: "Small", mid: "Mid-size", large: "Large" }; // phone button labels
 
   const $ = (sel) => document.querySelector(sel);
   const el = {
@@ -30,11 +28,11 @@
   };
 
   // when: "all" | "tonight" | "weekend" | "date" (then `date` holds the picked day)
-  // cities scope everything (never empty); kinds: empty = all; venues: empty = all shown
-  const state = { q: "", when: "all", date: null, cities: new Set([HOME]), kinds: new Set(), venues: new Set() };
+  // cities scope everything (never empty; all by default); kinds: empty = all; venues: empty = all shown
+  const state = { q: "", when: "all", date: null, cities: new Set(), kinds: new Set(), venues: new Set() };
   let venues = [];
   let events = [];
-  let cities = []; // [{key, name}] in data order, home first
+  let cities = []; // [{key, name}], alphabetical
   let kinds = []; // kind keys present in the data, in KINDS order
   let order = []; // venue indexes, alphabetical
   let counts = []; // upcoming shows per venue
@@ -65,7 +63,7 @@
     set(key, value) { try { localStorage.setItem(key, value); } catch { /* private mode */ } },
   };
 
-  // Dates are plain YYYY-MM-DD strings in San Francisco time; noon UTC keeps arithmetic DST-proof.
+  // Dates are plain YYYY-MM-DD strings in Boston time; noon UTC keeps arithmetic DST-proof.
   const todayISO = () =>
     new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   const asDate = (iso) => new Date(`${iso}T12:00:00Z`);
@@ -114,7 +112,9 @@
     return { text, old: days > OLD_AFTER_DAYS };
   }
 
-  const cityKey = (city) => (city === "San Francisco" ? HOME : slug(city));
+  const cityKey = slug;
+  const allCities = () => new Set(cities.map((c) => c.key));
+  const everyCity = () => state.cities.size === cities.length;
   const inScope = (v) => state.cities.has(v.cityKey);
   const shown = (v) => inScope(v) && (!state.kinds.size || state.kinds.has(v.kind));
 
@@ -124,19 +124,14 @@
   }
 
   function cityLabel() {
-    const on = cities.filter((c) => state.cities.has(c.key));
-    const east = cities.filter((c) => EAST_BAY.includes(c.name));
-    const allEast = east.length > 1 && east.every((c) => state.cities.has(c.key));
-    const names = on
-      .filter((c) => !(allEast && EAST_BAY.includes(c.name)))
-      .map((c) => (c.key === HOME ? "SF" : c.name));
-    if (allEast) names.push("East Bay");
-    return names.join(" + ");
+    if (everyCity()) return { long: "All cities", short: "Cities" };
+    const names = cities.filter((c) => state.cities.has(c.key)).map((c) => c.name);
+    return { long: names.join(" + "), short: names.length === 1 ? names[0] : `${names.length} cities` };
   }
 
   function kindLabel() {
     const n = state.kinds.size;
-    if (!n) return { long: "all kinds", short: "kinds" };
+    if (!n) return { long: "All kinds", short: "Kinds" };
     const short = (k) => KIND_SHORT[k] || KINDS[k];
     if (n === 1) {
       const only = [...state.kinds][0];
@@ -144,7 +139,7 @@
     }
     if (n === kinds.length - 1) {
       const off = kinds.find((k) => !state.kinds.has(k));
-      return { long: `no ${KINDS[off]}`, short: `no ${short(off)}` };
+      return { long: `No ${KINDS[off].toLowerCase()}`, short: `No ${short(off).toLowerCase()}` };
     }
     return { long: `${n} kinds`, short: `${n} kinds` };
   }
@@ -166,7 +161,7 @@
     const list = (name, key) => (params.get(name) ?? store.get(key) ?? "").split(",").filter(Boolean);
     const cityKeys = new Set(cities.map((c) => c.key));
     const picked = list("city", STORE.city).filter((k) => cityKeys.has(k));
-    state.cities = new Set(picked.length ? picked : [HOME]);
+    state.cities = picked.length ? new Set(picked) : allCities();
     const kindSet = list("kinds", STORE.kinds).filter((k) => kinds.includes(k));
     state.kinds = new Set(kindSet.length === kinds.length ? [] : kindSet);
     const bySlug = new Map(venues.map((v, i) => [v.slug, i]));
@@ -176,7 +171,7 @@
 
   function writeState() {
     const chosen = [...state.venues].map((i) => venues[i].slug).join(",");
-    const city = cities.filter((c) => state.cities.has(c.key)).map((c) => c.key).join(",");
+    const city = everyCity() ? "" : cities.filter((c) => state.cities.has(c.key)).map((c) => c.key).join(",");
     const kind = kinds.filter((k) => state.kinds.has(k)).join(",");
     store.set(STORE.venues, chosen);
     store.set(STORE.city, city);
@@ -185,7 +180,7 @@
     if (state.q.trim()) params.set("q", state.q.trim());
     if (state.when === "date") params.set("date", state.date);
     else if (state.when !== "all") params.set("when", state.when);
-    if (city !== HOME) params.set("city", city);
+    if (city) params.set("city", city);
     if (kind) params.set("kinds", kind);
     if (chosen) params.set("venues", chosen);
     const qs = params.toString();
@@ -217,13 +212,15 @@
     const v = venues[e.venue];
     const [head, ...rest] = e.artists.length ? e.artists : ["TBA"];
     const href = safeUrl(e.url);
+    const free = /^free\b/i.test(e.price || "");
     const inner =
       `<span class="time">${esc(clock(e.time))}</span>` +
       `<span class="acts"><span class="head">${esc(head)}</span>` +
       (rest.length ? `<span class="with">with ${esc(rest.join(", "))}</span>` : "") +
       `</span>` +
-      `<span class="where">${esc(v.name)}</span>` +
-      `<span class="price" title="${esc(e.price)}">${esc(e.price)}</span>`;
+      `<span class="where"><span class="venue">${esc(v.name)}</span>` +
+      `<span class="area">${esc(v.where)}</span></span>` +
+      `<span class="price${free ? " free" : ""}" title="${esc(e.price)}">${esc(e.price)}</span>`;
     return href
       ? `<a class="show" href="${esc(href)}" target="_blank" rel="noopener">${inner}</a>`
       : `<div class="show">${inner}</div>`;
@@ -233,7 +230,7 @@
     const shown = matches(today);
     if (!shown.length) {
       el.list.innerHTML =
-        `<p class="empty">No shows match. <button type="button" class="textbtn" data-action="reset">clear filters</button></p>`;
+        `<p class="empty">No shows match these filters. <button type="button" class="textbtn" data-action="reset">Clear filters</button></p>`;
       return shown;
     }
     const parts = [];
@@ -245,7 +242,8 @@
       const label = dayLabel(date, today);
       parts.push(
         `<section class="day-group"><h2 class="day"><span class="day-name">${esc(label.name)}</span>` +
-        `<span class="day-date">${esc(label.date)}</span></h2>`,
+        `<span class="day-date">${esc(label.date)}</span>` +
+        `<span class="day-count">${esc(plural(j - i, "show"))}</span></h2>`,
       );
       for (let k = i; k < j; k++) parts.push(showHtml(shown[k]));
       parts.push(`</section>`);
@@ -261,10 +259,12 @@
     const scoped = venues.filter(inScope);
     const stale = scoped.filter((v) => v.stale).length;
     const filtered = state.q.trim() || state.when !== "all" || state.kinds.size || state.venues.size;
+    // counts are within the chosen cities, so name them when they're not all of them
+    const scopeNote = everyCity() ? "" : ` in ${cityLabel().long}`;
     const age = generated ? ago(generated) : null;
     const bits = [
       filtered ? `${plural(shownCount, "show")} of ${upcoming.toLocaleString("en-US")}` : plural(upcoming, "show"),
-      plural(scoped.length, "venue"),
+      plural(scoped.length, "venue") + scopeNote,
     ];
     let html = bits.map(esc).join(" · ");
     if (age) html += ` · <span class="${age.old ? "old" : ""}">${esc(age.text)}</span>`;
@@ -282,7 +282,7 @@
     el.datePanel.querySelector('[data-cal="-1"]').disabled = calMonth <= today.slice(0, 7);
     el.datePanel.querySelector('[data-cal="1"]').disabled = calMonth >= lastMonth;
 
-    const cells = ["su", "mo", "tu", "we", "th", "fr", "sa"].map((d) => `<span class="cal-dow" aria-hidden="true">${d}</span>`);
+    const cells = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((d) => `<span class="cal-dow" aria-hidden="true">${d}</span>`);
     for (let k = asDate(first).getUTCDay(); k > 0; k--) cells.push(`<span></span>`);
     for (let iso = first; iso.slice(0, 7) === calMonth; iso = addDays(iso, 1)) {
       const usable = iso >= today && withShows.has(iso);
@@ -299,23 +299,25 @@
   function renderControls() {
     for (const b of el.when.querySelectorAll("[data-when]")) {
       const on = b.dataset.when === state.when;
-      b.classList.toggle("tw-toggle-on", on);
+      b.classList.toggle("on", on);
       b.setAttribute("aria-pressed", String(on));
     }
     if (state.when === "date") {
-      const long = fmt(state.date, { weekday: "short", month: "short", day: "numeric" }).replace(",", "");
+      const long = fmt(state.date, { weekday: "short", month: "short", day: "numeric" });
       const short = fmt(state.date, { month: "short", day: "numeric" });
-      el.dateBtn.innerHTML = `<span class="long">${esc(long)} ▾</span><span class="short">${esc(short)}</span>`;
+      el.dateBtn.innerHTML = `<span class="long">${esc(long)}</span><span class="short">${esc(short)}</span>`;
     } else {
-      el.dateBtn.textContent = "date ▾";
+      el.dateBtn.textContent = "Date";
     }
 
     const label = (btn, long, short) => {
-      btn.innerHTML = `<span class="long">${esc(long)} ▾</span><span class="short">${esc(short)} ▾</span>`;
+      btn.innerHTML = `<span class="long">${esc(long)}</span><span class="short">${esc(short)}</span>`;
     };
     const city = cityLabel();
-    label(el.cityBtn, city, city);
+    label(el.cityBtn, city.long, city.short);
+    el.cityBtn.classList.toggle("filtered", !everyCity());
     el.cityOpts.innerHTML = cities.map((c) => option("city", c.key, c.name, state.cities.has(c.key), state.cities.size)).join("");
+    el.cityPanel.querySelector('[data-action="all-cities"]').hidden = everyCity();
 
     const on = state.kinds.size ? state.kinds : new Set(kinds);
     const kind = kindLabel();
@@ -327,10 +329,11 @@
     const n = state.venues.size;
     label(
       el.venueBtn,
-      n === 0 ? "all venues" : n === 1 ? venues[[...state.venues][0]].name : `${n} venues`,
-      n === 0 ? "venues" : n === 1 ? "1 venue" : `${n} venues`,
+      n === 0 ? "All venues" : n === 1 ? venues[[...state.venues][0]].name : `${n} venues`,
+      n === 0 ? "Venues" : n === 1 ? "1 venue" : `${n} venues`,
     );
     el.venueBtn.classList.toggle("filtered", n > 0);
+    el.venuePanel.querySelector('[data-action="all-venues"]').hidden = !n;
     renderChips();
     if (el.q.value !== state.q) el.q.value = state.q;
   }
@@ -355,7 +358,7 @@
             `<button type="button" class="chip" data-venue="${i}" aria-pressed="${state.venues.has(i)}">` +
             `${esc(venues[i].name)}<span class="n">${counts[i]}</span></button>`,
         );
-        return `<div class="chip-group"><span class="tw-label">${esc(KINDS[k])}</span><div class="chips">${chips.join("")}</div></div>`;
+        return `<div class="chip-group"><span class="group-label">${esc(KINDS[k])}</span><div class="chips">${chips.join("")}</div></div>`;
       })
       .join("");
   }
@@ -370,12 +373,11 @@
           const v = venues[i];
           const href = safeUrl(v.url);
           const name = href ? `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(v.name)}</a>` : esc(v.name);
-          const where = v.cityKey === HOME ? v.area : [v.area, v.city].filter(Boolean).join(", ");
-          const meta = [where, plural(counts[i], "show")].filter(Boolean).join(" · ");
-          const stale = v.stale ? `<span class="stale">not refreshed this week</span>` : "";
-          return `<li>${name}<span class="tw-muted">${esc(meta)}</span>${stale}</li>`;
+          const meta = [v.where, plural(counts[i], "show")].filter(Boolean).join(" · ");
+          const stale = v.stale ? `<span class="stale">Not refreshed this week</span>` : "";
+          return `<li>${name}<span class="muted">${esc(meta)}</span>${stale}</li>`;
         });
-        return `<li><span class="tw-label">${esc(KINDS[k])}</span><ul>${rows.join("")}</ul></li>`;
+        return `<li><span class="group-label">${esc(KINDS[k])}</span><ul>${rows.join("")}</ul></li>`;
       })
       .join("");
   }
@@ -395,9 +397,7 @@
     for (const e of events) if (e.date >= today) counts[e.venue]++;
     order = venues.map((_, i) => i).sort((a, b) => sortKey(venues[a].name).localeCompare(sortKey(venues[b].name)));
     const seen = [...new Set(venues.map((v) => v.city))];
-    cities = seen
-      .map((name) => ({ name, key: cityKey(name) }))
-      .sort((a, b) => (b.key === HOME) - (a.key === HOME));
+    cities = seen.map((name) => ({ name, key: cityKey(name) })).sort((a, b) => a.name.localeCompare(b.name));
     const present = new Set(venues.map((v) => v.kind));
     kinds = Object.keys(KINDS).filter((k) => present.has(k));
   }
@@ -493,9 +493,11 @@
       const action = ev.target.closest("[data-action]")?.dataset.action;
       if (action === "all-venues") { state.venues.clear(); render(); }
       if (action === "all-kinds") { state.kinds.clear(); render(); }
+      if (action === "all-cities") { state.cities = allCities(); render(); }
       if (action === "close-venues") setPanel(null);
-      if (action === "reset") { // the city stays: it's where you are, not a filter
-        state.q = ""; state.when = "all"; state.date = null; state.kinds.clear(); state.venues.clear();
+      if (action === "reset") {
+        state.q = ""; state.when = "all"; state.date = null;
+        state.cities = allCities(); state.kinds.clear(); state.venues.clear();
         render();
       }
       // Clicks re-render the calendar, so test the click path, not the (possibly detached) target.
@@ -534,8 +536,9 @@
       const data = await res.json();
       generated = data.generated;
       venues = data.venues.map((v) => {
-        const city = v.city || "San Francisco";
-        return { ...v, city, cityKey: cityKey(city), kind: v.kind in KINDS ? v.kind : "other", slug: slug(v.name) };
+        const city = v.city || "Boston";
+        const where = [v.area, city].filter(Boolean).join(", ");
+        return { ...v, city, where, cityKey: cityKey(city), kind: v.kind in KINDS ? v.kind : "other", slug: slug(v.name) };
       });
       events = data.events
         .filter((e) => venues[e.venue])
@@ -547,7 +550,7 @@
         // by day, then by time with untimed (all-day, TBA) shows after the timed ones
         .sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? "99").localeCompare(b.time ?? "99"));
     } catch (err) {
-      el.list.innerHTML = `<p class="tw-alert">Couldn't load the listings (${esc(err.message)}). Reload to try again.</p>`;
+      el.list.innerHTML = `<p class="alert">Couldn't load the listings (${esc(err.message)}). Reload to try again.</p>`;
       return;
     }
     indexVenues();

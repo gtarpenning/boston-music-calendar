@@ -3,44 +3,62 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SF Music Calendar</title>
-  <meta name="description" content="Upcoming shows at San Francisco music venues, refreshed weekly.">
+  <title>Boston Music Calendar</title>
+  <meta name="description" content="Upcoming shows at music venues in Boston, Cambridge and Somerville, refreshed weekly.">
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#ffffff">
-  <link rel="icon" href="data:,">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23a51c30'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="typewriter.css?v=__VERSION__">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@300;400;500;600;700&family=Roboto+Slab:wght@300;400;500&display=swap">
   <link rel="stylesheet" href="site.css?v=__VERSION__">
   <link rel="preload" href="events.json?v=__VERSION__" as="fetch" crossorigin>
 </head>
 <body>
-  <div class="page">
-    <header class="top">
-      <h1>SF Music Calendar</h1>
-      <p class="status" id="status">&nbsp;</p>
-    </header>
+  <a class="skip" href="#list">Skip to listings</a>
 
-    <div class="bar" id="bar">
+  <header class="masthead">
+    <div class="wrap masthead-row">
+      <a class="wordmark" href="./">
+        <span class="wordmark-name">Boston Music Calendar</span>
+        <span class="wordmark-sub">Boston · Cambridge · Somerville</span>
+      </a>
+      <nav class="masthead-nav" aria-label="Page">
+        <a href="#venues">Venues</a>
+        <a href="#about">About</a>
+      </nav>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="wrap">
+      <p class="eyebrow">Live music listings</p>
+      <h1>What's playing tonight, and every night after</h1>
+      <p class="lede">Upcoming shows at clubs, bars and halls across Boston, Cambridge and Somerville, gathered from each venue's own calendar.</p>
+      <p class="status" id="status">&nbsp;</p>
+    </div>
+  </section>
+
+  <div class="bar" id="bar">
+    <div class="wrap bar-inner">
       <div class="bar-row">
         <label class="search">
           <span class="visually-hidden">Search artists or venues</span>
-          <input id="q" type="search" placeholder="search artists or venues" autocomplete="off" spellcheck="false" enterkeyhint="search">
+          <input id="q" type="search" placeholder="Search artists or venues" autocomplete="off" spellcheck="false" enterkeyhint="search">
         </label>
         <div class="when-wrap">
-          <div class="tw-toggle when" id="when" role="group" aria-label="When">
-            <button type="button" class="tw-toggle-opt" data-when="all">all</button>
-            <button type="button" class="tw-toggle-opt" data-when="tonight">tonight</button>
-            <button type="button" class="tw-toggle-opt" data-when="weekend">weekend</button>
-            <button type="button" class="tw-toggle-opt" data-when="date" id="date-btn" aria-expanded="false" aria-controls="date-panel">date ▾</button>
+          <div class="seg when" id="when" role="group" aria-label="When">
+            <button type="button" class="seg-opt" data-when="all">All</button>
+            <button type="button" class="seg-opt" data-when="tonight">Tonight</button>
+            <button type="button" class="seg-opt" data-when="weekend"><span class="long">This weekend</span><span class="short">Weekend</span></button>
+            <button type="button" class="seg-opt has-caret" data-when="date" id="date-btn" aria-expanded="false" aria-controls="date-panel">Date</button>
           </div>
           <div class="panel date-panel" id="date-panel" hidden>
             <div class="panel-head">
-              <span class="tw-label" id="cal-title"></span>
+              <span class="panel-title" id="cal-title"></span>
               <span class="panel-actions">
-                <button type="button" class="textbtn" data-cal="-1">prev</button>
-                <button type="button" class="textbtn" data-cal="1">next</button>
+                <button type="button" class="textbtn" data-cal="-1" aria-label="Previous month">Prev</button>
+                <button type="button" class="textbtn" data-cal="1" aria-label="Next month">Next</button>
               </span>
             </div>
             <div class="cal" id="cal" role="grid" aria-labelledby="cal-title"></div>
@@ -48,43 +66,51 @@
         </div>
         <div class="pickers" role="group" aria-label="Where">
           <div class="drop-wrap">
-            <button type="button" class="pick-btn city-btn" id="city-btn" aria-expanded="false" aria-controls="city-panel">SF ▾</button>
+            <button type="button" class="pick-btn" id="city-btn" aria-expanded="false" aria-controls="city-panel">All cities</button>
             <div class="panel drop" id="city-panel" hidden>
               <div class="opts" id="city-opts"></div>
+              <button type="button" class="textbtn" data-action="all-cities">Show all cities</button>
             </div>
           </div>
           <div class="drop-wrap">
-            <button type="button" class="pick-btn" id="kind-btn" aria-expanded="false" aria-controls="kind-panel">all kinds ▾</button>
+            <button type="button" class="pick-btn" id="kind-btn" aria-expanded="false" aria-controls="kind-panel">All kinds</button>
             <div class="panel drop" id="kind-panel" hidden>
               <div class="opts" id="kind-opts"></div>
-              <button type="button" class="textbtn" data-action="all-kinds">show all</button>
+              <button type="button" class="textbtn" data-action="all-kinds">Show all kinds</button>
             </div>
           </div>
-          <button type="button" class="pick-btn" id="venue-btn" aria-expanded="false" aria-controls="venue-panel">all venues ▾</button>
+          <button type="button" class="pick-btn" id="venue-btn" aria-expanded="false" aria-controls="venue-panel">All venues</button>
         </div>
       </div>
-      <div class="panel" id="venue-panel" hidden>
+      <div class="panel venue-panel" id="venue-panel" hidden>
         <div class="panel-head">
-          <span class="tw-label">venues</span>
+          <span class="panel-title">Venues</span>
           <span class="panel-actions">
-            <button type="button" class="textbtn" data-action="all-venues">show all</button>
-            <button type="button" class="textbtn" data-action="close-venues">done</button>
+            <button type="button" class="textbtn" data-action="all-venues">Show all</button>
+            <button type="button" class="textbtn" data-action="close-venues">Done</button>
           </span>
         </div>
-        <div class="chips" id="chips"></div>
+        <div id="chips"></div>
       </div>
     </div>
-
-    <main id="list" aria-live="polite">
-      <p class="tw-waiting loading">loading shows<span class="tw-dots"></span></p>
-    </main>
-
-    <footer class="foot">
-      <h2 class="tw-label">venues</h2>
-      <ul class="venue-index" id="venue-index"></ul>
-      <p class="foot-note">Listings come from each venue's own calendar (a few clubs and prices from 19hz.info) and refresh every Sunday. Check the venue before you go.</p>
-    </footer>
   </div>
+
+  <main class="wrap list" id="list" aria-live="polite">
+    <p class="loading">Loading shows…</p>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap">
+      <section class="foot-venues" id="venues" aria-labelledby="venues-title">
+        <h2 class="foot-title" id="venues-title">Venues</h2>
+        <ul class="venue-index" id="venue-index"></ul>
+      </section>
+      <section class="foot-about" id="about" aria-labelledby="about-title">
+        <h2 class="foot-title" id="about-title">About these listings</h2>
+        <p>Listings come from each venue's own calendar, with a few clubs and prices from 19hz.info, and refresh every Sunday. Times and lineups change, so check with the venue before you go.</p>
+      </section>
+    </div>
+  </footer>
   <script src="app.js?v=__VERSION__"></script>
 </body>
 </html>

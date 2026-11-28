@@ -1,14 +1,14 @@
-# Musiclist Project Makefile
+# Boston Music Calendar Makefile
 # Simple automation for development tasks
 
-.PHONY: help format test test-list install clean setup music version-update build push publish-update
+.PHONY: help format test test-list install clean setup bosmusic version-update build push publish-update
 
 # Default target
 help:
-	@echo "🎵 Musiclist Project Makefile"
+	@echo "🎵 Boston Music Calendar Makefile"
 	@echo ""
 	@echo "🗓️  Calendar & Events:"
-	@echo "  music        - Show calendar view (current + next month)"
+	@echo "  bosmusic     - Show calendar view (current + next month)"
 	@echo ""
 	@echo "🔧 Development:"
 	@echo "  version-update  - Bump patch version (e.g. 0.1.5 -> 0.1.6)"
@@ -51,9 +51,9 @@ setup: install
 	@echo "✅ Development environment ready"
 
 # Show calendar view with all venues (current + next month)
-music:
+bosmusic:
 	@echo "🗓️  Loading music calendar..."
-	@music music
+	@bosmusic
 
 # Clean up temporary files
 clean:

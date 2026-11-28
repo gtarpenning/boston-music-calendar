@@ -1,21 +1,12 @@
-[x] scraping mechanism
-[x] sqlite backend
-[x] terminal interface (rich)
+[x] fork from musiclist (SF): own package, CLI, data dir, site, weekly job
+[x] 12 venues across Boston, Cambridge and Somerville
+[x] website with its own (non-typewriter) design
+[ ] Live Nation rooms: Paradise, Brighton Music Hall, Orpheum, MGM Music Hall,
+    TD Garden, Leader Bank Pavilion. Their sites are Ticketmaster front ends;
+    a TicketmasterScraper on the Discovery API (free key, by venueId) covers all.
+[ ] Club Passim (custom HTML calendar)
+[ ] Crystal Ballroom, Regattabar, Scullers (TicketWeb portal pages block scripts)
+[ ] Boch Center (406 to scripts), Wally's Cafe (403)
+[ ] The Rockwell (tribe events API works, mostly theater: filter to music?)
+[ ] prices for AXS/Ticketmaster shows (neither the venue page nor 19hz lists them)
 [ ] ical exporter (subscribing to a calendar)
-[ ] venue list generation
-[x] only show dates after current time
-[x] add a way to pin events that i want to go to
-[x] fix the independent, scraper is broken
-[x] fix bottom of the hill, scraper is broken
-[x] if cost isn't found, show nothing instead of "TBD"
-[ ] spotify link for each artist
-[x] bug with large visual space (and lag) after header before calendar
-[x] fix the cli so that "staring" works like pinning
-[x] add a way to just filter by venue, like "music rickshaw" (fuzzy matching)
-[x] shared platform scrapers (TicketWeb, SeeTickets, JSON-LD, DICE) + 27 venues
-[x] `music doctor` live health check for scraper drift
-[x] data in ~/.musiclist instead of the current directory
-[ ] more venues: Great Northern, Thee Parkside, Monarch, El Rio, SFJAZZ,
-    The Lost Church, Black Cat, Make-Out Room, Amado's
-[ ] times for August Hall, 1015 Folsom, DNA Lounge, Audio, Gray Area
-    (not on their listing pages; would need a fetch per event)
