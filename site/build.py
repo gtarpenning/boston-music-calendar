@@ -24,6 +24,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import time
@@ -101,7 +102,13 @@ def hydrate(configs, db: Database, results, path: Path) -> list:
     The venue gets that scrape's listings and its time as "checked", and counts
     as refreshed if the scrape is under HYDRATE_MAX_DAYS old. Returns the names.
     """
-    other = Database(str(path))
+    try:
+        other = Database(str(path))
+    except (
+        sqlite3.DatabaseError
+    ) as e:  # an optional extra: never fail the build over it
+        log(f"couldn't read the other scrape {path.name} ({e}); building without it")
+        return []
     filled = []
     for cfg in configs:
         name = cfg["name"]

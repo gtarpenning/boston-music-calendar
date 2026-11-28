@@ -207,6 +207,13 @@ class ExportTest(unittest.TestCase):
             by_venue, [(0, ["Headliner", "Opener"]), (1, ["From The Mac"])]
         )
 
+    def test_hydrate_skips_a_file_that_isnt_a_database(self):
+        junk = Path(self.tmp.name) / "._mac.db"
+        junk.write_bytes(b"\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X        ")
+        results = {"Beta Room": VenueResult("Beta Room", "error")}
+        self.assertEqual(self.build.hydrate(self.configs, self.db, results, junk), [])
+        self.assertFalse(results["Beta Room"].ok)
+
     def test_hydrate_ignores_older_scrapes_and_old_ones_stay_stale(self):
         now = datetime.now()
         results = {"Beta Room": VenueResult("Beta Room", "error")}
