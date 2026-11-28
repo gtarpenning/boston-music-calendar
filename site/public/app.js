@@ -37,6 +37,7 @@
   let order = []; // venue indexes, alphabetical
   let counts = []; // upcoming shows per venue
   let generated = null;
+  let playlist = null; // {name, url} of the weekly Spotify playlist, when there is one
   let calMonth = null; // "YYYY-MM" shown in the date picker
   let openPanel = null; // a PANELS key or null
 
@@ -269,6 +270,8 @@
     let html = bits.map(esc).join(" · ");
     if (age) html += ` · <span class="${age.old ? "old" : ""}">${esc(age.text)}</span>`;
     if (stale) html += ` · <a href="#venue-index">${plural(stale, "venue")} not refreshed</a>`;
+    const listen = playlist && safeUrl(playlist.url);
+    if (listen) html += ` · <a class="listen" href="${esc(listen)}" target="_blank" rel="noopener">Playlist on Spotify</a>`;
     el.status.innerHTML = html;
   }
 
@@ -535,6 +538,7 @@
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       generated = data.generated;
+      playlist = data.playlist || null;
       venues = data.venues.map((v) => {
         const city = v.city || "Boston";
         const where = [v.area, city].filter(Boolean).join(", ");

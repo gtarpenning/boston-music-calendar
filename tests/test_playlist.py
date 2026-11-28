@@ -1,0 +1,309 @@
+"""Offline tests for site/playlist.py: lineups, track matching, caching and the
+Spotify calls (against a fake session; nothing touches the network)."""
+
+import importlib.util
+import json
+import os
+import sys
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+
+def load_playlist():
+    # "site" is also a stdlib module name, so load the script by path.
+    spec = importlib.util.spec_from_file_location(
+        "site_playlist", ROOT / "site" / "playlist.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+pl = load_playlist()
+
+
+def track(uri, title, *artists):
+    return {
+        "uri": f"spotify:track:{uri}",
+        "name": title,
+        "artists": [{"name": a} for a in artists],
+    }
+
+
+class Response:
+    def __init__(self, status=200, body=None, headers=None):
+        self.status_code = status
+        self._body = body
+        self.headers = headers or {}
+        self.content = b"" if body is None else json.dumps(body).encode()
+        self.text = self.content.decode()
+
+    def json(self):
+        if self._body is None:
+            raise ValueError("no body")
+        return self._body
+
+
+class FakeSession:
+    """Answers Spotify calls from a handler; records every request."""
+
+    def __init__(self, handler, token_body=None):
+        self.handler = handler
+        self.calls = []
+        self.token_body = token_body or {"access_token": "A1"}
+
+    def post(self, url, data=None, timeout=None):
+        self.calls.append(("TOKEN", url, data))
+        return Response(200, self.token_body)
+
+    def request(self, method, url, headers=None, timeout=None, params=None, json=None):
+        path = url.replace(pl.API, "")
+        self.calls.append((method, path, params, json))
+        return self.handler(method, path, params, json)
+
+
+class NamesTest(unittest.TestCase):
+    def test_norm(self):
+        self.assertEqual(pl.norm("The Beths"), pl.norm("beths"))
+        self.assertEqual(pl.norm("Beyoncé"), pl.norm("BEYONCE"))
+        self.assertEqual(pl.norm("Simon & Garfunkel"), pl.norm("Simon and Garfunkel"))
+        self.assertEqual(pl.norm("AC/DC"), "acdc")
+        self.assertNotEqual(pl.norm("The The"), "")
+
+    def test_searchable(self):
+        self.assertTrue(pl.searchable("Streetlight Manifesto"))
+        self.assertFalse(pl.searchable("TBA"))
+        self.assertFalse(pl.searchable("Special Guests"))
+        self.assertFalse(
+            pl.searchable(
+                "The Vibe Syndicate Presents: An Evening Of Soul Champions Live"
+            )
+        )
+
+
+class LineupTest(unittest.TestCase):
+    DATA = {
+        "events": [
+            {"date": "2026-12-01", "time": "21:00", "artists": ["Late Band"]},
+            {"date": "2026-11-28", "time": None, "artists": ["Untimed"]},
+            {"date": "2026-11-28", "time": "20:00", "artists": ["Headliner", "Opener"]},
+            {
+                "date": "2026-11-29",
+                "time": "19:00",
+                "artists": ["the headliner", "New Act"],
+            },
+            {"date": "2026-11-27", "time": "20:00", "artists": ["Yesterday"]},
+            {"date": "2026-12-05", "time": "20:00", "artists": ["Too Late"]},
+        ]
+    }
+
+    def test_window_order_and_dedupe(self):
+        names = pl.lineup(self.DATA, date(2026, 11, 28), 7)  # Nov 28 – Dec 4
+        self.assertEqual(
+            names, ["Headliner", "Opener", "Untimed", "New Act", "Late Band"]
+        )
+
+
+class PickTrackTest(unittest.TestCase):
+    def test_prefers_lead_artist_then_featured(self):
+        tracks = [
+            track("1", "Collab", "Someone Else", "Hell Beach"),
+            track("2", "Own Song", "Hell Beach"),
+        ]
+        self.assertEqual(pl.pick_track("Hell Beach", tracks)["uri"], "spotify:track:2")
+        self.assertEqual(
+            pl.pick_track("hell beach", tracks[:1])["uri"], "spotify:track:1"
+        )
+
+    def test_no_exact_name_no_track(self):
+        tracks = [track("1", "x", "Hell Beach Boys")]
+        self.assertIsNone(pl.pick_track("Hell Beach", tracks))
+        self.assertIsNone(
+            pl.pick_track("Hell Beach", [None, {"uri": "spotify:episode:1"}])
+        )
+
+
+class ResolveTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.cache_path = Path(self.tmp.name) / "tracks.json"
+        self.searches = []
+
+        def handler(method, path, params, body):
+            name = params["q"][len('artist:"') : -1]
+            self.searches.append(name)
+            return Response(
+                200,
+                {
+                    "tracks": (
+                        {"items": [track(name.replace(" ", ""), "song", name)]}
+                        if name != "Nobody"
+                        else {"items": []}
+                    )
+                },
+            )
+
+        self.sp = pl.Spotify(
+            {"client_id": "c", "refresh_token": "r"}, FakeSession(handler)
+        )
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    @patch.object(pl, "SEARCH_PAUSE", 0)
+    def test_cache_hits_misses_and_recheck(self):
+        today = date(2026, 11, 28)
+        cache = pl.TrackCache(self.cache_path)
+        picks, searched = pl.resolve(self.sp, ["Alpha", "Nobody", "TBA"], cache, today)
+        self.assertEqual(
+            [p and p["uri"] for p in picks], ["spotify:track:Alpha", None, None]
+        )
+        self.assertEqual((searched, self.searches), (2, ["Alpha", "Nobody"]))
+
+        # next week: both cached (the miss is too recent to retry)
+        cache = pl.TrackCache(self.cache_path)
+        picks, searched = pl.resolve(
+            self.sp, ["Alpha", "Nobody"], cache, date(2026, 12, 6)
+        )
+        self.assertEqual(searched, 0)
+        self.assertEqual(picks[0]["uri"], "spotify:track:Alpha")
+
+        # a month on, the miss is searched again; the hit still isn't
+        cache = pl.TrackCache(self.cache_path)
+        pl.resolve(self.sp, ["Alpha", "Nobody"], cache, date(2026, 12, 27))
+        self.assertEqual(self.searches, ["Alpha", "Nobody", "Nobody"])
+
+    @patch.object(pl, "SEARCH_PAUSE", 0)
+    def test_quota_stops_searching_but_keeps_results(self):
+        calls = {"n": 0}
+
+        def handler(method, path, params, body):
+            calls["n"] += 1
+            if calls["n"] > 1:
+                return Response(
+                    429, {"error": {"status": 429, "reason": "QUOTA_EXCEEDED"}}
+                )
+            return Response(200, {"tracks": {"items": [track("a", "song", "Alpha")]}})
+
+        sp = pl.Spotify({"client_id": "c", "refresh_token": "r"}, FakeSession(handler))
+        picks, searched = pl.resolve(
+            sp,
+            ["Alpha", "Beta", "Gamma"],
+            pl.TrackCache(self.cache_path),
+            date(2026, 11, 28),
+        )
+        self.assertEqual(searched, 1)
+        self.assertEqual(
+            [p["uri"] for p in picks], ["spotify:track:a"]
+        )  # stopped at Beta
+        self.assertIn("alpha", json.loads(self.cache_path.read_text()))
+
+
+class PlaylistWriteTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name)
+        self.cfg = {
+            "name": "Test Calendar",
+            "place": "Testville",
+            "site": "test.example",
+            "id": None,
+        }
+        self.data = {
+            "events": [
+                {"date": "2026-11-28", "time": "20:00", "artists": [f"Act {i}"]}
+                for i in range(150)
+            ]
+        }
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_refresh(self, playlists):
+        writes = []
+
+        def handler(method, path, params, body):
+            if path == "/search":
+                name = params["q"][len('artist:"') : -1]
+                return Response(
+                    200,
+                    {"tracks": {"items": [track(name.replace(" ", ""), "s", name)]}},
+                )
+            if path == "/me":
+                return Response(200, {"id": "me"})
+            if path == "/me/playlists" and method == "GET":
+                return Response(200, {"items": playlists, "next": None})
+            if path == "/me/playlists" and method == "POST":
+                writes.append(("create", body))
+                return Response(201, {"id": "NEW"})
+            writes.append((method, path, body))
+            return Response(200, {"snapshot_id": "s"})
+
+        sp = pl.Spotify({"client_id": "c", "refresh_token": "r"}, FakeSession(handler))
+        with patch.object(pl, "SEARCH_PAUSE", 0):
+            result = pl.refresh(
+                self.cfg, self.data, 7, date(2026, 11, 28), sp, self.home
+            )
+        return result, writes
+
+    def test_creates_then_writes_in_chunks(self):
+        result, writes = self.run_refresh(playlists=[])
+        self.assertEqual(result["id"], "NEW")
+        self.assertEqual((result["tracks"], result["artists"]), (150, 150))
+        self.assertEqual(writes[0][0], "create")
+        self.assertTrue(writes[0][1]["public"])
+        put, post, details = writes[1:]
+        self.assertEqual(
+            (put[0], put[1], len(put[2]["uris"])), ("PUT", "/playlists/NEW/items", 100)
+        )
+        self.assertEqual((post[0], len(post[2]["uris"])), ("POST", 50))
+        self.assertEqual(details[1], "/playlists/NEW")
+        self.assertIn(
+            "150 artists playing Testville venues, Nov 28–Dec 4",
+            details[2]["description"],
+        )
+        self.assertEqual(
+            json.loads((self.home / "spotify-playlist.json").read_text())["id"], "NEW"
+        )
+
+    def test_reuses_my_playlist_with_the_same_name(self):
+        theirs = {"id": "THEIRS", "name": "Test Calendar", "owner": {"id": "someone"}}
+        mine = {"id": "MINE", "name": "Test Calendar", "owner": {"id": "me"}}
+        result, writes = self.run_refresh(playlists=[theirs, mine])
+        self.assertEqual(result["id"], "MINE")
+        self.assertNotIn("create", [w[0] for w in writes])
+
+
+class LoginTest(unittest.TestCase):
+    def test_rotated_refresh_token_is_saved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "spotify.json"
+            login = {"client_id": "c", "refresh_token": "old"}
+            pl.save_login(login, path)
+            session = FakeSession(
+                lambda *a: Response(200, {"id": "me"}),
+                {"access_token": "A", "refresh_token": "new"},
+            )
+            pl.Spotify(login, session, token_file=path).call("GET", "/me")
+            self.assertEqual(json.loads(path.read_text())["refresh_token"], "new")
+            self.assertEqual(oct(os.stat(path).st_mode & 0o777), "0o600")
+
+    def test_missing_login_skips_quietly(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(pl, "TOKEN_FILE", Path(tmp) / "none.json"),
+        ):
+            events = Path(tmp) / "events.json"
+            events.write_text(json.dumps({"events": []}))
+            with patch.object(pl, "load_login", lambda path=None: None):
+                self.assertEqual(pl.main(["--events", str(events)]), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

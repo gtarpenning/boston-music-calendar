@@ -92,6 +92,7 @@ input { font: inherit; }
 .status { margin-top: 18px; font-size: 0.875rem; color: var(--muted); }
 .status a { color: var(--crimson); }
 .status .old { color: var(--crimson); font-weight: 600; }
+.status .listen { font-weight: 600; }
 
 /* ── Filter bar ─────────────────────────────────────────── */
 

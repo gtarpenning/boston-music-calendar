@@ -35,7 +35,7 @@ cd "$SITE_HOME"  # launchd starts jobs in "/", where tools can't write their cac
 started=$(date +%s)
 log "weekly refresh starting: branch $BRANCH, data in $SITE_HOME"
 
-log "[1/4] updating repo"
+log "[1/5] updating repo"
 if [ ! -d "$REPO/.git" ]; then
   git clone --quiet "$REPO_URL" "$REPO"
 fi
@@ -43,13 +43,20 @@ git -C "$REPO" fetch --quiet origin "$BRANCH"
 git -C "$REPO" checkout --quiet --force -B "$BRANCH" "origin/$BRANCH"
 log "      at $(git -C "$REPO" log -1 --format='%h %s')"
 
-log "[2/4] python env"
+log "[2/5] python env"
 if [ ! -x "$VENV/bin/python" ]; then
   "$PYTHON" -m venv "$VENV"
 fi
 "$VENV/bin/pip" install --quiet --disable-pip-version-check -r "$REPO/requirements.txt"
 
-log "[3/4] scrape + build, [4/4] deploy"
+log "[3/5] scrape + build, [4/5] deploy"
 "$VENV/bin/python" "$REPO/site/build.py" --deploy
+
+log "[5/5] spotify playlist"
+# The site is live by now: a playlist failure is reported but doesn't fail the run.
+if ! "$VENV/bin/python" "$REPO/site/playlist.py"; then
+  log "playlist refresh FAILED (the site deployed fine)"
+  /usr/bin/osascript -e "display notification \"Spotify playlist refresh failed. Log: $LOG\" with title \"Boston Music Calendar\"" || true
+fi
 
 log "done in $(( $(date +%s) - started ))s"
