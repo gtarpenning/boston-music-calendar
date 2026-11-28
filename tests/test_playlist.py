@@ -208,16 +208,18 @@ class ResolveTest(unittest.TestCase):
             return Response(200, {"tracks": {"items": [track("a", "song", "Alpha")]}})
 
         sp = pl.Spotify({"client_id": "c", "refresh_token": "r"}, FakeSession(handler))
+        cache = pl.TrackCache(self.cache_path)
+        cache.put("Gamma", {"uri": "spotify:track:g"}, date(2026, 11, 21))
         picks, searched = pl.resolve(
-            sp,
-            ["Alpha", "Beta", "Gamma"],
-            pl.TrackCache(self.cache_path),
-            date(2026, 11, 28),
+            sp, ["Alpha", "Beta", "Gamma", "Delta"], cache, date(2026, 11, 28)
         )
         self.assertEqual(searched, 1)
+        # quota ran out at Beta: Gamma is still used from the cache, Delta isn't tried
         self.assertEqual(
-            [p["uri"] for p in picks], ["spotify:track:a"]
-        )  # stopped at Beta
+            [p and p["uri"] for p in picks],
+            ["spotify:track:a", None, "spotify:track:g", None],
+        )
+        self.assertEqual(calls["n"], 2)
         self.assertIn("alpha", json.loads(self.cache_path.read_text()))
 
 
