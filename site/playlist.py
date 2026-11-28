@@ -3,8 +3,9 @@
 
 One playlist per site, rewritten in place each week rather than a new one
 each time, so it can sit in a Spotify folder and anyone who follows it gets
-the update: one song by each artist playing in the next N days, in show
-order, headliners first.
+the update: one song by each artist playing in the next N days, biggest
+artists first (by Deezer fan count, since Spotify stopped giving Development
+Mode apps popularity numbers), then in show order.
 
     python site/playlist.py auth --client-id ID   # once: Spotify consent in the browser
     python site/playlist.py                       # refresh from site/dist/events.json
@@ -71,6 +72,9 @@ CHUNK = 100  # tracks per playlist write (the API maximum)
 RECHECK_MISS_DAYS = 28  # an artist with no match is searched again after this
 SEARCH_PAUSE = 0.25  # seconds between searches; Development Mode quotas are small
 SKIP_NAMES = {"tba", "tbd", "specialguest", "specialguests", "more", "andmore"}
+DEEZER = "https://api.deezer.com"
+RECHECK_FANS_DAYS = 28  # fan counts move slowly; look them up again after this
+DEEZER_PAUSE = 0.15  # seconds between Deezer calls (it allows 50 per 5 seconds)
 
 
 class QuotaExceeded(RuntimeError):
@@ -152,6 +156,7 @@ def pick_track(name: str, tracks: list) -> dict | None:
             "uri": t["uri"],
             "track": t.get("name", ""),
             "artist": t["artists"][0]["name"],
+            "isrc": (t.get("external_ids") or {}).get("isrc"),  # links it to Deezer
         }
     return None
 
@@ -270,8 +275,38 @@ class Spotify:
 # ── the playlist ─────────────────────────────────────────────
 
 
+class Deezer:
+    """Artist fan counts from Deezer's public API (no key). Spotify dropped
+    popularity and follower counts for Development Mode apps in 2026; the ISRC
+    of the chosen Spotify track finds the same recording on Deezer."""
+
+    def __init__(self, session=None):
+        self.session = session or requests.Session()
+
+    def _get(self, path: str) -> dict | None:
+        time.sleep(DEEZER_PAUSE)
+        body = self.session.get(DEEZER + path, timeout=20).json()
+        return body if isinstance(body, dict) and "error" not in body else None
+
+    def fans(self, isrc: str, name: str) -> int | None:
+        """Fans of the artist called `name` on that recording; None if Deezer
+        doesn't have it. Network errors raise (requests.RequestException)."""
+        track = self._get(f"/track/isrc:{isrc}")
+        if not track:
+            return None
+        people = track.get("contributors") or [track.get("artist") or {}]
+        artist = next(
+            (a for a in people if norm(a.get("name", "")) == norm(name)), None
+        )
+        if not artist or not artist.get("id"):
+            return None  # only someone else is credited: don't rank by their fans
+        info = self._get(f"/artist/{artist['id']}")
+        return int(info["nb_fan"]) if info and info.get("nb_fan") is not None else None
+
+
 class TrackCache:
-    """artist key -> {"uri", "track", "artist", "checked"}; uri None = nothing matched."""
+    """artist key -> {"uri", "track", "artist", "isrc", "fans", "checked"};
+    uri None = nothing matched."""
 
     def __init__(self, path: Path):
         self.path = path
@@ -290,12 +325,13 @@ class TrackCache:
                 return None
         return hit
 
-    def put(self, name: str, found: dict | None, today: date) -> None:
-        self.data[norm(name)] = {
+    def put(self, name: str, found: dict | None, today: date) -> dict:
+        entry = self.data[norm(name)] = {
             **(found or {"uri": None}),
             "name": name,
             "checked": today.isoformat(),
         }
+        return entry
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -316,8 +352,7 @@ def resolve(
             if hit is None and searchable(name):
                 if searched:
                     time.sleep(SEARCH_PAUSE)
-                hit = pick_track(name, sp.search_tracks(name))
-                cache.put(name, hit, today)
+                hit = cache.put(name, pick_track(name, sp.search_tracks(name)), today)
                 searched += 1
             picks.append(hit if hit and hit.get("uri") else None)
     except QuotaExceeded as e:
@@ -327,6 +362,43 @@ def resolve(
     finally:
         cache.save()
     return picks, searched
+
+
+def rank(
+    sp: Spotify, picks: list[dict], cache: TrackCache, deezer: Deezer, today: date
+) -> list[dict]:
+    """Picks ordered by their artist's Deezer fans, most first. Ties and artists
+    Deezer doesn't know keep show order, after everyone it does know."""
+    backfill, misses = True, 0
+    for p in picks:
+        if "isrc" not in p and backfill:  # cached before ISRCs were kept: look up once
+            try:
+                t = sp.call("GET", f"/tracks/{p['uri'].rsplit(':', 1)[-1]}")
+                p["isrc"] = (t.get("external_ids") or {}).get("isrc")
+            except QuotaExceeded as e:
+                log(f"{e}: not looking up more ISRCs this week")
+                backfill = False
+            except RuntimeError:
+                p["isrc"] = None
+        checked = p.get("fans_checked")
+        due = (
+            not checked
+            or (today - date.fromisoformat(checked)).days >= RECHECK_FANS_DAYS
+        )
+        if p.get("isrc") and due and misses < 3:
+            try:
+                p["fans"] = deezer.fans(p["isrc"], p.get("name") or p["artist"])
+                p["fans_checked"] = today.isoformat()
+                misses = 0
+            except (requests.RequestException, ValueError) as e:
+                misses += 1  # three in a row: Deezer is down, rank by what's cached
+                log(f"Deezer lookup failed for {p.get('name')}: {e}")
+    cache.save()
+    order = sorted(
+        range(len(picks)),
+        key=lambda i: (picks[i].get("fans") is None, -(picks[i].get("fans") or 0), i),
+    )
+    return [picks[i] for i in order]
 
 
 def find_playlist(sp: Spotify, cfg: dict, saved_id: str | None) -> str | None:
@@ -363,7 +435,7 @@ def describe(cfg: dict, start: date, days: int, artists: int) -> str:
     )
     text = (
         f"{artists} artists playing {cfg['place']} venues, {span}: one song each, "
-        f"in show order. Refreshed every Sunday from {cfg['site']}"
+        f"biggest artists first. Refreshed every Sunday from {cfg['site']}"
     )
     return text[:300]
 
@@ -375,15 +447,19 @@ def write_playlist(sp: Spotify, pid: str, uris: list[str]) -> None:
 
 
 def refresh(
-    cfg: dict, data: dict, days: int, today: date, sp: Spotify, home: Path
+    cfg: dict,
+    data: dict,
+    days: int,
+    today: date,
+    sp: Spotify,
+    home: Path,
+    deezer: Deezer | None = None,
 ) -> dict:
     names = lineup(data, today, days)
-    picks, searched = resolve(
-        sp, names, TrackCache(home / "spotify-tracks.json"), today
-    )
-    uris = list(
-        dict.fromkeys(p["uri"] for p in picks if p)
-    )  # an artist can share a track
+    cache = TrackCache(home / "spotify-tracks.json")
+    picks, searched = resolve(sp, names, cache, today)
+    picks = rank(sp, [p for p in picks if p], cache, deezer or Deezer(), today)
+    uris = list(dict.fromkeys(p["uri"] for p in picks))  # an artist can share a track
     state_path = home / "spotify-playlist.json"
     try:
         saved = json.loads(state_path.read_text())
@@ -409,6 +485,7 @@ def refresh(
         "days": days,
         "artists": len(names),
         "tracks": len(uris),
+        "ranked": sum(p.get("fans") is not None for p in picks),
         "searched": searched,
     }
     state_path.write_text(json.dumps(result, indent=2))
@@ -559,7 +636,8 @@ def main(argv=None) -> int:
     )
     log(
         f"playlist {cfg['name']!r}: {result['tracks']} songs for {result['artists']} artists "
-        f"over {args.days} days ({result['searched']} new searches) -> {result['url']}"
+        f"over {args.days} days ({result['searched']} new searches, "
+        f"{result['ranked']} ranked by Deezer fans) -> {result['url']}"
     )
     return 0
 

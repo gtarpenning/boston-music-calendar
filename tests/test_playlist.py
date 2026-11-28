@@ -221,6 +221,117 @@ class ResolveTest(unittest.TestCase):
         self.assertIn("alpha", json.loads(self.cache_path.read_text()))
 
 
+class FakeDeezer:
+    def __init__(self, fans, down=False):
+        self.fans_by_isrc, self.down, self.calls = fans, down, []
+
+    def fans(self, isrc, name):
+        self.calls.append(isrc)
+        if self.down:
+            raise pl.requests.ConnectionError("down")
+        return self.fans_by_isrc.get(isrc)
+
+
+class RankTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.cache = pl.TrackCache(Path(self.tmp.name) / "tracks.json")
+        self.today = date(2026, 11, 28)
+        self.track_lookups = []
+
+        def handler(method, path, params, body):
+            self.track_lookups.append(path)
+            return Response(200, {"external_ids": {"isrc": "OLD1"}})
+
+        self.sp = pl.Spotify(
+            {"client_id": "c", "refresh_token": "r"}, FakeSession(handler)
+        )
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def entry(self, name, isrc="missing", **extra):
+        found = {"uri": f"spotify:track:{name}", "track": "s", "artist": name}
+        if isrc != "missing":
+            found["isrc"] = isrc
+        e = self.cache.put(name, found, self.today)
+        e.update(extra)
+        return e
+
+    @patch.object(pl, "DEEZER_PAUSE", 0)
+    def test_biggest_first_unknowns_last_ties_in_show_order(self):
+        picks = [
+            self.entry("Local", isrc=None),  # no ISRC: never ranked
+            self.entry("Small", isrc="S"),
+            self.entry("Old"),  # cached before ISRCs: one track lookup
+            self.entry("Big", isrc="B"),
+            self.entry("AlsoSmall", isrc="S2"),
+        ]
+        deezer = FakeDeezer({"S": 10, "OLD1": 500, "B": 90000, "S2": 10})
+        ranked = pl.rank(self.sp, picks, self.cache, deezer, self.today)
+        self.assertEqual(
+            [p["artist"] for p in ranked], ["Big", "Old", "Small", "AlsoSmall", "Local"]
+        )
+        self.assertEqual(self.track_lookups, ["/tracks/Old"])
+        saved = json.loads(self.cache.path.read_text())
+        self.assertEqual((saved["old"]["isrc"], saved["old"]["fans"]), ("OLD1", 500))
+
+    @patch.object(pl, "DEEZER_PAUSE", 0)
+    def test_fans_are_rechecked_monthly_not_weekly(self):
+        fresh = self.entry("A", isrc="A", fans=5, fans_checked="2026-11-21")
+        old = self.entry("B", isrc="B", fans=5, fans_checked="2026-10-01")
+        deezer = FakeDeezer({"A": 1, "B": 7})
+        ranked = pl.rank(self.sp, [fresh, old], self.cache, deezer, self.today)
+        self.assertEqual(deezer.calls, ["B"])
+        self.assertEqual([p["artist"] for p in ranked], ["B", "A"])
+
+    @patch.object(pl, "DEEZER_PAUSE", 0)
+    def test_deezer_outage_keeps_cached_fans_and_stops_after_three_tries(self):
+        picks = [self.entry(n, isrc=n) for n in "ABCDE"]
+        picks[4]["fans"], picks[4]["fans_checked"] = 3, "2026-01-01"
+        deezer = FakeDeezer({}, down=True)
+        ranked = pl.rank(self.sp, picks, self.cache, deezer, self.today)
+        self.assertEqual(len(deezer.calls), 3)
+        self.assertEqual(ranked[0]["artist"], "E")  # last known count still ranks
+        self.assertNotIn("fans_checked", picks[0])  # retried next week
+
+
+class DeezerTest(unittest.TestCase):
+    class Session:
+        def __init__(self, bodies):
+            self.bodies, self.urls = bodies, []
+
+        def get(self, url, timeout=None):
+            self.urls.append(url)
+            return Response(
+                200, self.bodies.get(url.replace(pl.DEEZER, ""), {"error": {}})
+            )
+
+    @patch.object(pl, "DEEZER_PAUSE", 0)
+    def test_fans_of_the_named_contributor(self):
+        session = self.Session(
+            {
+                "/track/isrc:X": {
+                    "artist": {"id": 1, "name": "Famous"},
+                    "contributors": [
+                        {"id": 1, "name": "Famous"},
+                        {"id": 2, "name": "Hell Beach"},
+                    ],
+                },
+                "/artist/2": {"nb_fan": 1234},
+            }
+        )
+        self.assertEqual(pl.Deezer(session).fans("X", "hell beach"), 1234)
+
+    @patch.object(pl, "DEEZER_PAUSE", 0)
+    def test_unknown_recording_or_other_artist_only_is_none(self):
+        session = self.Session(
+            {"/track/isrc:Y": {"artist": {"id": 1, "name": "Famous"}}}
+        )
+        self.assertIsNone(pl.Deezer(session).fans("Y", "Hell Beach"))
+        self.assertIsNone(pl.Deezer(session).fans("NOPE", "Hell Beach"))
+
+
 class PlaylistWriteTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
