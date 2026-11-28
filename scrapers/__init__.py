@@ -6,18 +6,9 @@ from .seetickets import SeeTicketsScraper
 from .jsonld import JsonLdScraper
 from .dice import DiceScraper
 from .rockhouse import RockhouseScraper
-
-# Venue-specific scrapers
-from .warfield import WarfieldScraper
-from .regency_ballroom import RegencyBallroomScraper
-from .bottom_of_hill import BottomOfTheHillScraper
-from .audio_nightclub import AudioNightclubScraper
-from .public_works import PublicWorksScraper
-from .gray_area import GrayAreaScraper
-from .cafe_du_nord import CafeDuNordScraper, SwedishAmericanHallScraper
-from .bill_graham import AnotherPlanetScraper
-from .folsom_1015 import Folsom1015Scraper
-from .dna_lounge import DnaLoungeScraper
+from .squarespace import SquarespaceScraper
+from .aeg_page import AegPageScraper
+from .aeg_json import AegJsonScraper
 from .nineteenhz import NineteenHzScraper
 
 __all__ = [
@@ -28,16 +19,8 @@ __all__ = [
     "JsonLdScraper",
     "DiceScraper",
     "RockhouseScraper",
-    "WarfieldScraper",
-    "RegencyBallroomScraper",
-    "BottomOfTheHillScraper",
-    "AudioNightclubScraper",
-    "PublicWorksScraper",
-    "GrayAreaScraper",
-    "CafeDuNordScraper",
-    "SwedishAmericanHallScraper",
-    "AnotherPlanetScraper",
-    "Folsom1015Scraper",
-    "DnaLoungeScraper",
+    "SquarespaceScraper",
+    "AegPageScraper",
+    "AegJsonScraper",
     "NineteenHzScraper",
 ]

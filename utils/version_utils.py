@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Version management utilities for sf-music-calendar package
+Version management utilities for boston-music-calendar package
 """
 import re
 import sys

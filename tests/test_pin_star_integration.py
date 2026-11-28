@@ -42,10 +42,10 @@ class TestPinStarIntegration(unittest.TestCase):
         """Set up sample venue and event data for testing"""
         # Add test venues matching some real venue names for integration
         venues = [
-            ("The Warfield", "https://thewarfield.com", "/calendar/"),
-            ("Great American Music Hall", "https://gamh.com", "/calendar/"),
-            ("Rickshaw Stop", "https://rickshawstop.com", "/calendar/"),
-            ("The Independent", "https://theindependent.com", "/calendar/"),
+            ("The Sinclair", "https://www.sinclaircambridge.com", "/calendar/"),
+            ("Roadrunner", "https://www.roadrunnerboston.com", "/calendar/"),
+            ("Sonia", "https://mideastclub.com", "/calendar/"),
+            ("The Lilypad", "https://www.lilypadinman.com", "/calendar/"),
         ]
 
         with self.db.get_connection() as conn:
@@ -67,7 +67,7 @@ class TestPinStarIntegration(unittest.TestCase):
                     (today + timedelta(days=5)).isoformat(),
                     time(20, 0).isoformat(),
                     "Test Artist 1",
-                    "https://thewarfield.com/event1",
+                    "https://www.sinclaircambridge.com/event1",
                     "$25",
                     False,
                 ),
@@ -79,7 +79,7 @@ class TestPinStarIntegration(unittest.TestCase):
                     (today + timedelta(days=8)).isoformat(),
                     time(19, 30).isoformat(),
                     "Test Artist 2",
-                    "https://gamh.com/event1",
+                    "https://www.roadrunnerboston.com/event1",
                     "$30",
                     False,
                 ),
@@ -91,7 +91,7 @@ class TestPinStarIntegration(unittest.TestCase):
                     (today + timedelta(days=12)).isoformat(),
                     time(21, 0).isoformat(),
                     "Test Artist 3",
-                    "https://rickshawstop.com/event1",
+                    "https://mideastclub.com/event1",
                     "$15",
                     False,
                 ),
@@ -109,16 +109,16 @@ class TestPinStarIntegration(unittest.TestCase):
                 date=today + timedelta(days=25),
                 time=time(20, 30),
                 artists=["New Artist 1"],
-                venue="The Warfield",
-                url="https://thewarfield.com/new-event1",
+                venue="The Sinclair",
+                url="https://www.sinclaircambridge.com/new-event1",
                 cost="$35",
             ),
             Event(
                 date=today + timedelta(days=28),
                 time=time(19, 0),
                 artists=["New Artist 2"],
-                venue="Great American Music Hall",
-                url="https://gamh.com/new-event1",
+                venue="Roadrunner",
+                url="https://www.roadrunnerboston.com/new-event1",
                 cost="$40",
             ),
         ]
@@ -185,7 +185,7 @@ class TestPinStarIntegration(unittest.TestCase):
     def test_star_before_and_after_music_command(self):
         """Test that venue stars persist before and after running music command"""
         # STEP 1: Star venues before music command
-        venues_to_star = ["The Warfield", "Rickshaw Stop"]
+        venues_to_star = ["The Sinclair", "Sonia"]
 
         for venue_name in venues_to_star:
             success = self.db.star_venue(venue_name)
@@ -226,7 +226,7 @@ class TestPinStarIntegration(unittest.TestCase):
         # STEP 1: Set up pins and stars before music command
 
         # Star some venues
-        venues_to_star = ["The Warfield", "Great American Music Hall"]
+        venues_to_star = ["The Sinclair", "Roadrunner"]
         for venue_name in venues_to_star:
             self.db.star_venue(venue_name)
 
@@ -307,7 +307,7 @@ class TestPinStarIntegration(unittest.TestCase):
             # STEP 1: List available venues
             with patch(
                 "cli.get_venue_names",
-                return_value=["The Warfield", "Rickshaw Stop", "The Independent"],
+                return_value=["The Sinclair", "Sonia", "The Lilypad"],
             ):
                 cli.list_venues()
                 output1 = mock_stdout.getvalue()
@@ -317,11 +317,11 @@ class TestPinStarIntegration(unittest.TestCase):
             mock_stdout.seek(0)
 
             # STEP 2: Star a venue
-            with patch("cli.find_venue_by_fuzzy_name", return_value="The Warfield"):
+            with patch("cli.find_venue_by_fuzzy_name", return_value="The Sinclair"):
                 with patch(
-                    "cli.star_venue", return_value=(True, "Starred The Warfield")
+                    "cli.star_venue", return_value=(True, "Starred The Sinclair")
                 ):
-                    cli.handle_star_venue_command("warfield")
+                    cli.handle_star_venue_command("sinclair")
                     output2 = mock_stdout.getvalue()
                     self.assertIn("⭐", output2)
 
@@ -367,7 +367,7 @@ class TestPinStarIntegration(unittest.TestCase):
             self.db.pin_event(events[0].id)  # Pin again
 
         # Star and unstar venues
-        venues = ["The Warfield", "Rickshaw Stop"]
+        venues = ["The Sinclair", "Sonia"]
         for venue in venues:
             self.db.star_venue(venue)
             self.db.unstar_venue(venue)

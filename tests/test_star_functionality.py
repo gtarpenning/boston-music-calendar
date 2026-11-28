@@ -41,10 +41,10 @@ class TestStarFunctionality(unittest.TestCase):
         """Set up sample venue data for testing"""
         # Add test venues
         venues = [
-            ("The Warfield", "https://thewarfield.com", "/calendar/"),
-            ("Great American Music Hall", "https://gamh.com", "/calendar/"),
-            ("Rickshaw Stop", "https://rickshawstop.com", "/calendar/"),
-            ("The Independent", "https://theindependent.com", "/calendar/"),
+            ("The Sinclair", "https://www.sinclaircambridge.com", "/calendar/"),
+            ("Roadrunner", "https://www.roadrunnerboston.com", "/calendar/"),
+            ("Sonia", "https://mideastclub.com", "/calendar/"),
+            ("The Lilypad", "https://www.lilypadinman.com", "/calendar/"),
         ]
 
         with self.db.get_connection() as conn:
@@ -56,7 +56,7 @@ class TestStarFunctionality(unittest.TestCase):
 
     def test_star_venue(self):
         """Test starring a venue"""
-        venue_name = "The Warfield"
+        venue_name = "The Sinclair"
 
         # Verify venue starts unstarred
         starred_venues = self.db.get_starred_venues()
@@ -72,7 +72,7 @@ class TestStarFunctionality(unittest.TestCase):
 
     def test_unstar_venue(self):
         """Test unstarring a venue"""
-        venue_name = "Great American Music Hall"
+        venue_name = "Roadrunner"
 
         # First star the venue
         self.db.star_venue(venue_name)
@@ -89,7 +89,7 @@ class TestStarFunctionality(unittest.TestCase):
 
     def test_star_multiple_venues(self):
         """Test starring multiple venues"""
-        venue_names = ["The Warfield", "Rickshaw Stop", "The Independent"]
+        venue_names = ["The Sinclair", "Sonia", "The Lilypad"]
 
         # Star all venues
         for venue_name in venue_names:
@@ -113,7 +113,7 @@ class TestStarFunctionality(unittest.TestCase):
 
     def test_star_double_star_same_venue(self):
         """Test starring the same venue twice (should be idempotent)"""
-        venue_name = "The Warfield"
+        venue_name = "The Sinclair"
 
         # Star once
         success1 = self.db.star_venue(venue_name)
@@ -166,14 +166,14 @@ class TestStarFunctionality(unittest.TestCase):
     @patch("sys.stdout", new_callable=StringIO)
     def test_cli_star_venue_command(self, mock_stdout):
         """Test CLI star venue command"""
-        venue_name = "The Warfield"
+        venue_name = "The Sinclair"
 
         with patch("cli.Database", return_value=self.db):
             with patch("cli.find_venue_by_fuzzy_name", return_value=venue_name):
                 with patch(
                     "cli.star_venue", return_value=(True, f"Starred {venue_name}")
                 ):
-                    cli.handle_star_venue_command("warfield")
+                    cli.handle_star_venue_command("sinclair")
 
                     output = mock_stdout.getvalue()
                     self.assertIn("⭐", output, "Should show star emoji in output")
@@ -181,7 +181,7 @@ class TestStarFunctionality(unittest.TestCase):
     @patch("sys.stdout", new_callable=StringIO)
     def test_cli_unstar_venue_command(self, mock_stdout):
         """Test CLI unstar venue command"""
-        venue_name = "The Warfield"
+        venue_name = "The Sinclair"
 
         # First star the venue
         self.db.star_venue(venue_name)
@@ -191,7 +191,7 @@ class TestStarFunctionality(unittest.TestCase):
                 with patch(
                     "cli.unstar_venue", return_value=(True, f"Unstarred {venue_name}")
                 ):
-                    cli.handle_unstar_venue_command("warfield")
+                    cli.handle_unstar_venue_command("sinclair")
 
                     output = mock_stdout.getvalue()
                     self.assertIn("⭐", output, "Should show star emoji in output")
@@ -209,7 +209,7 @@ class TestStarFunctionality(unittest.TestCase):
     def test_cli_show_starred_venues_with_venues(self, mock_stdout):
         """Test showing starred venues when they exist"""
         # Star some venues first
-        venues_to_star = ["The Warfield", "Rickshaw Stop"]
+        venues_to_star = ["The Sinclair", "Sonia"]
         for venue in venues_to_star:
             self.db.star_venue(venue)
 
@@ -227,7 +227,7 @@ class TestStarFunctionality(unittest.TestCase):
 
     def test_star_persistence_after_venue_update(self):
         """Test that stars persist when venue information is updated"""
-        venue_name = "The Warfield"
+        venue_name = "The Sinclair"
 
         # Star the venue
         self.db.star_venue(venue_name)
@@ -237,7 +237,7 @@ class TestStarFunctionality(unittest.TestCase):
         # Update venue information (simulating a config update)
         venue_obj = Venue(
             name=venue_name,
-            base_url="https://updated-warfield.com",  # Changed URL
+            base_url="https://updated-sinclair.com",  # Changed URL
             calendar_path="/updated-calendar/",  # Changed path
         )
         self.db.save_venue(venue_obj)
@@ -250,14 +250,14 @@ class TestStarFunctionality(unittest.TestCase):
 
     def test_star_venue_case_sensitivity(self):
         """Test that venue starring is case-sensitive in database but CLI handles fuzzy matching"""
-        venue_name = "The Warfield"
+        venue_name = "The Sinclair"
 
         # Direct database calls should be case-sensitive
         success = self.db.star_venue(venue_name)
         self.assertTrue(success)
 
         # Different case should fail at database level
-        success_wrong_case = self.db.star_venue("the warfield")
+        success_wrong_case = self.db.star_venue("the sinclair")
         self.assertFalse(success_wrong_case, "Database should be case-sensitive")
 
         # But starred venues should still only show the correct case
@@ -284,8 +284,8 @@ class TestStarFunctionality(unittest.TestCase):
         with patch("cli.Database", return_value=self.db):
             with patch("cli.find_venue_by_fuzzy_name") as mock_fuzzy:
                 mock_fuzzy.return_value = [
-                    "The Independent",
-                    "The Warfield",
+                    "The Lilypad",
+                    "The Sinclair",
                 ]  # Multiple matches
 
                 cli.handle_star_venue_command("the")

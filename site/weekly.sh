@@ -1,31 +1,31 @@
 #!/bin/bash
-# Weekly refresh for the SF Music Calendar site: update a dedicated clone of
+# Weekly refresh for the Boston Music Calendar site: update a dedicated clone of
 # the repo, scrape every venue, and deploy to Cloudflare Pages.
 #
-# Run by the local.musiclist-site LaunchAgent (see install-weekly.sh). Everything
-# lives in ~/.musiclist-site, outside ~/Desktop, so macOS privacy prompts never
+# Run by the local.bosmusic-site LaunchAgent (see install-weekly.sh). Everything
+# lives in ~/.bosmusic-site, outside ~/Desktop, so macOS privacy prompts never
 # block it. That clone is managed by this script: it is reset to origin each run.
 #
-#   MUSICLIST_BRANCH=some-branch ~/.musiclist-site/bin/weekly.sh   # try a branch
+#   BOSMUSIC_BRANCH=some-branch ~/.bosmusic-site/bin/weekly.sh   # try a branch
 set -euo pipefail
 
-SITE_HOME="${MUSICLIST_SITE_HOME:-$HOME/.musiclist-site}"
-REPO_URL="https://github.com/gtarpenning/musiclist.git"
+SITE_HOME="${BOSMUSIC_SITE_HOME:-$HOME/.bosmusic-site}"
+REPO_URL="https://github.com/gtarpenning/boston-music-calendar.git"
 REPO="$SITE_HOME/repo"
 VENV="$SITE_HOME/venv"
-BRANCH="${MUSICLIST_BRANCH:-main}"
+BRANCH="${BOSMUSIC_BRANCH:-main}"
 # Python 3.12+ with OpenSSL 3: Cloudflare-fronted venues reject OpenSSL 1.1 handshakes
-PYTHON="${MUSICLIST_PYTHON:-$HOME/.pyenv/versions/3.13.2/bin/python3}"
+PYTHON="${BOSMUSIC_PYTHON:-$HOME/.pyenv/versions/3.13.2/bin/python3}"
 LOG="$SITE_HOME/weekly.log"
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
-export MUSICLIST_HOME="$SITE_HOME"
+export BOSMUSIC_HOME="$SITE_HOME"
 
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*"; }
 
 notify_failure() {
   log "FAILED (exit $1), the live site keeps its previous build"
-  /usr/bin/osascript -e "display notification \"Weekly refresh failed. Log: $LOG\" with title \"SF Music Calendar\"" || true
+  /usr/bin/osascript -e "display notification \"Weekly refresh failed. Log: $LOG\" with title \"Boston Music Calendar\"" || true
 }
 trap 'notify_failure $?' ERR
 

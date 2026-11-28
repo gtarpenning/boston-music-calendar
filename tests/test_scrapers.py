@@ -1,8 +1,8 @@
 """Offline tests for the shared scrapers, date logic, pruning and numbering.
 
 Fixtures are small hand-written snippets that mirror each platform's
-markup (TicketWeb, SeeTickets, JSON-LD, DICE, Café du Nord, Gray Area),
-so these run without the network. `music doctor` covers the live sites.
+markup (TicketWeb, SeeTickets, JSON-LD, DICE, Squarespace, AEG), so these
+run without the network. `bosmusic doctor` covers the live sites.
 """
 
 import json
@@ -17,11 +17,11 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 from models import Event, Venue
 from scrapers.base import BaseScraper
-from scrapers.cafe_du_nord import CafeDuNordScraper, SwedishAmericanHallScraper
+from scrapers.aeg_json import AegJsonScraper
 from scrapers.dice import DiceScraper
-from scrapers.gray_area import GrayAreaScraper
 from scrapers.jsonld import JsonLdScraper
 from scrapers.seetickets import SeeTicketsScraper
+from scrapers.squarespace import SquarespaceScraper
 from scrapers.ticketweb import TicketWebScraper
 from storage.database import Database
 
@@ -101,10 +101,10 @@ class DateLogicTest(unittest.TestCase):
             self.order([(1, 9)], previous=date(2026, 12, 30)), [date(2027, 1, 9)]
         )
 
-    def test_parse_iso_datetime_converts_to_pacific(self):
-        d, t = self.s.parse_iso_datetime("2026-11-21T04:00:00Z")
+    def test_parse_iso_datetime_converts_to_eastern(self):
+        d, t = self.s.parse_iso_datetime("2026-11-21T01:00:00Z")
         self.assertEqual((d, t), (date(2026, 11, 20), time(20, 0)))
-        d, t = self.s.parse_iso_datetime("2026-11-20T00:00:00-08:00")
+        d, t = self.s.parse_iso_datetime("2026-11-20T00:00:00-05:00")
         self.assertEqual((d, t), (date(2026, 11, 20), None))  # midnight = no time given
 
     def test_split_lineup(self):
@@ -228,7 +228,7 @@ JSONLD_PAGE = """<script type="application/ld+json">%s</script>""" % json.dumps(
             {
                 "@type": "MusicEvent",
                 "name": "Star Act - The Big World Tour",
-                "startDate": "2026-12-12T20:00:00-08:00",
+                "startDate": "2026-12-12T20:00:00-05:00",
                 "url": "https://example.com/e/star",
                 "performer": [{"name": "Star Act"}, {"name": "Support Act"}],
                 "offers": [{"price": "45.00"}, {"price": "89.50"}],
@@ -236,25 +236,25 @@ JSONLD_PAGE = """<script type="application/ld+json">%s</script>""" % json.dumps(
             {
                 "@type": "Event",
                 "name": "Parking: Star Act",
-                "startDate": "2026-12-12T18:00:00-08:00",
+                "startDate": "2026-12-12T18:00:00-05:00",
                 "url": "/p",
             },
             {
                 "@type": "Event",
                 "name": "Star Act - SIX (6) Show Ticket",
-                "startDate": "2026-12-12T18:00:00-08:00",
+                "startDate": "2026-12-12T18:00:00-05:00",
                 "url": "/6",
             },
             {
                 "@type": "MusicEvent",
                 "name": "Rapper: The Joyrider Tour",
-                "startDate": "2026-12-14T20:00:00-08:00",
+                "startDate": "2026-12-14T20:00:00-05:00",
                 "url": "/r",
             },
             {
                 "@type": "Event",
                 "name": "Cancelled Act",
-                "startDate": "2026-12-13T20:00:00-08:00",
+                "startDate": "2026-12-13T20:00:00-05:00",
                 "url": "/c",
                 "eventStatus": "https://schema.org/EventCancelled",
             },
@@ -280,7 +280,7 @@ class DiceTest(unittest.TestCase):
         self.assertEqual(s.widget_config(page)["apiKey"], "k123")
         item = {
             "name": "Loud Band",
-            "date": "2026-12-02T03:30:00Z",
+            "date": "2026-12-02T00:30:00Z",
             "url": "https://dice.fm/event/abc",
             "artists": ["Loud Band", "Quiet Band"],
             "ticket_types": [{"price": {"total": 1500}}, {"price": {"total": 2000}}],
@@ -292,53 +292,112 @@ class DiceTest(unittest.TestCase):
         self.assertIsNone(s._to_event({**item, "flags": ["cancelled"]}))
 
 
-CAFE_PAGE = """
-<li class="bill-card" data-room="cdn"><time class="bill-card__date" datetime="2026-11-20T20:00:00-08:00"></time>
-  <h3 class="bill-card__name"><a href="/shows/a">Room Act</a></h3>
-  <div class="bill-card__support"><span class="act">Opener</span></div></li>
-<li class="bill-card" data-room="sah"><time class="bill-card__date" datetime="2026-11-21T19:00:00-08:00"></time>
-  <h3 class="bill-card__name"><a href="/shows/b">Hall Act</a></h3></li>
+MIDEAST_PAGE = """
+<div class="tw-section"><div class="tw-event-date">11.29</div>
+  <div class="tw-name"><a href="/e/up/">Upstairs Band</a></div>
+  <span class="tw-venue-name"> @ Middle East - Upstairs </span></div>
+<div class="tw-section"><div class="tw-event-date">11.30</div>
+  <div class="tw-name"><a href="/e/sonia/">Sonia DJ</a></div>
+  <span class="tw-venue-name"> @ Sonia </span></div>
+<div class="tw-section"><div class="tw-event-date">01.02</div>
+  <div class="tw-name"><a href="/e/zuzu/">Zuzu Trio</a></div>
+  <span class="tw-venue-name"> @ Middle East - Zuzu </span></div>
 """
 
 
-class CafeDuNordTest(unittest.TestCase):
-    def test_rooms_are_split(self):
-        cdn = CafeDuNordScraper(venue("Café du Nord")).parse_events(CAFE_PAGE)
-        sah = SwedishAmericanHallScraper(venue("Swedish American Hall")).parse_events(
-            CAFE_PAGE
-        )
-        self.assertEqual([e.artists for e in cdn], [["Room Act", "Opener"]])
-        self.assertEqual([e.artists for e in sah], [["Hall Act"]])
-        self.assertEqual(cdn[0].time, time(20, 0))
-
-
-GRAY_AREA_PAGE = """
-<section class="p2 featured-items"><div class="wrap">
-  <div class="item"><a class="item-link" href="/event/one/"></a><div class="date">12/01</div><h5 class="item-title">Talk One</h5></div>
-  <div class="item"><a class="item-link" href="/event/two/"></a><div class="date">01/14</div><h5 class="item-title">SOLD OUT! Concert with Guest</h5></div>
-</div></section>
-<section class="p2 featured-items"><h3>Past</h3><div class="wrap">
-  <div class="item"><a class="item-link" href="/event/old/"></a><div class="date">11/10</div><h5 class="item-title">Old Thing</h5></div>
-</div></section>
-"""
-
-
-class GrayAreaTest(unittest.TestCase):
-    def test_skips_past_section(self):
+class TicketWebRoomTest(unittest.TestCase):
+    def parse(self, room):
+        s = TicketWebScraper.for_room(room)(venue(room))
         with patch.object(
             BaseScraper,
             "anchor_date",
             staticmethod(lambda m, d, today=None: date(2026, m, d)),
         ):
-            events = GrayAreaScraper(
-                venue("Gray Area", "https://grayarea.org")
-            ).parse_events(GRAY_AREA_PAGE)
-        self.assertEqual(
-            [e.date for e in events], [date(2026, 12, 1), date(2027, 1, 14)]
+            return s.parse_events(MIDEAST_PAGE)
+
+    def test_rooms_split_one_site(self):
+        mideast = self.parse("Middle East")
+        self.assertEqual([e.artists[0] for e in mideast], ["Upstairs Band", "Zuzu Trio"])
+        # dates are assigned before filtering, so January still wraps to next year
+        self.assertEqual(mideast[1].date, date(2027, 1, 2))
+        self.assertEqual([e.artists[0] for e in self.parse("Sonia")], ["Sonia DJ"])
+
+    def test_no_room_keeps_everything(self):
+        with patch.object(
+            BaseScraper,
+            "anchor_date",
+            staticmethod(lambda m, d, today=None: date(2026, m, d)),
+        ):
+            events = TicketWebScraper(venue()).parse_events(MIDEAST_PAGE)
+        self.assertEqual(len(events), 3)
+
+
+class JsonLdCleanupTest(unittest.TestCase):
+    def test_entities_placeholders_and_waitlists(self):
+        page = """<script type="application/ld+json">%s</script>""" % json.dumps(
+            [
+                {
+                    "@type": "Event",
+                    "name": "Club d&#8217;Elf",
+                    "startDate": "2026-11-28T19:30:00-05:00",
+                    "url": "https://lizard.example/e/elf",
+                    "performer": "Organization",
+                },
+                {
+                    "@type": "Event",
+                    "name": "2027 Premium Season Tickets Waitlist",
+                    "startDate": "2027-12-30T21:00:00-05:00",
+                    "url": "/w",
+                },
+            ]
         )
-        self.assertEqual(events[1].artists, ["CONCERT", "GUEST"])
-        self.assertEqual(events[1].cost, "Sold Out")
-        self.assertEqual(events[0].url, "https://grayarea.org/event/one/")
+        events = JsonLdScraper(venue()).parse_events(page)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0].artists, ["Club d\u2019Elf"])
+        self.assertEqual(events[0].time, time(19, 30))
+
+
+class SquarespaceTest(unittest.TestCase):
+    def test_upcoming_items(self):
+        s = SquarespaceScraper(venue("The Lilypad", "https://www.lilypadinman.com"))
+        items = [
+            {
+                # 2026-11-29 00:00 UTC = 7pm in Cambridge
+                "title": "Melissa Kassel &amp; Tom Zicarelli Group  ",
+                "startDate": 1795910400000,
+                "fullUrl": "/home/2026/11/28/kassel",
+                "excerpt": "<p>$15 admission / 6:15 doors</p>",
+            },
+            {"title": "** Private Event **", "startDate": 1795910400000, "fullUrl": "/p"},
+            {"title": "No Date"},
+        ]
+        events = [e for e in s.parse_items(items) if e]
+        self.assertEqual(len(events), 1)
+        e = events[0]
+        self.assertEqual(e.artists, ["Melissa Kassel & Tom Zicarelli Group"])
+        self.assertEqual((e.date, e.time), (date(2026, 11, 28), time(19, 0)))
+        self.assertEqual(e.url, "https://www.lilypadinman.com/home/2026/11/28/kassel")
+        self.assertEqual(e.cost, "$15")
+
+
+class AegJsonTest(unittest.TestCase):
+    def test_links_go_to_tickets_or_the_venue(self):
+        s = AegJsonScraper(venue("Roadrunner", "https://www.roadrunnerboston.com"))
+        item = {
+            "eventId": "1415390",
+            "eventDateTime": "2026-12-04T20:00:00",
+            "title": {"headlinersText": "Streetlight Manifesto", "supportingText": "Hell Beach"},
+            "ticketing": {"eventUrl": "https://www.axs.com/events/1415390/x"},
+            "links": [{"link_title": "Facebook Page"}],
+        }
+        e = s._parse_json_event(item)
+        self.assertEqual(e.artists, ["Streetlight Manifesto", "Hell Beach"])  # case kept
+        self.assertEqual(e.url, "https://www.axs.com/events/1415390/x")
+        no_tix = {**item, "ticketing": {}}
+        self.assertEqual(
+            s._parse_json_event(no_tix).url,
+            "https://www.roadrunnerboston.com/events/detail/1415390",
+        )
 
 
 class DatabaseBehaviourTest(unittest.TestCase):
@@ -347,8 +406,8 @@ class DatabaseBehaviourTest(unittest.TestCase):
         self.db = Database(os.path.join(self.tmp.name, "test.db"))
         self.db.save_venue(
             Venue(
-                name="The Chapel",
-                base_url="https://thechapelsf.com",
+                name="The Sinclair",
+                base_url="https://www.sinclaircambridge.com",
                 calendar_path="/calendar/",
             )
         )
@@ -362,13 +421,13 @@ class DatabaseBehaviourTest(unittest.TestCase):
             date=date.today() + timedelta(days=days),
             time=None,
             artists=[name],
-            venue="The Chapel",
+            venue="The Sinclair",
             url=f"https://x/{name}",
         )
 
     def names(self):
         return sorted(
-            e.artists_display for e in self.db.get_events(venues=["The Chapel"])
+            e.artists_display for e in self.db.get_events(venues=["The Sinclair"])
         )
 
     def test_prune_drops_vanished_unpinned_but_keeps_pins(self):
@@ -389,11 +448,11 @@ class DatabaseBehaviourTest(unittest.TestCase):
     def test_starring_unscraped_venue(self):
         from venues_config import star_venue, get_starred_venues
 
-        # Kilowatt has no venues row yet; starring must create one rather than fail
+        # Sonia has no venues row yet; starring must create one rather than fail
         with patch("storage.Database", return_value=self.db):
-            ok, _ = star_venue("kilowatt")
+            ok, _ = star_venue("sonia")
             self.assertTrue(ok)
-            self.assertIn("Kilowatt", get_starred_venues())
+            self.assertIn("Sonia", get_starred_venues())
 
     def test_numbers_match_display_order(self):
         from ui.calendar import display_order, event_numbers, numbered_calendar_events
@@ -407,7 +466,7 @@ class DatabaseBehaviourTest(unittest.TestCase):
                     date=today,
                     time=time(21, 0),
                     artists=["late"],
-                    venue="The Chapel",
+                    venue="The Sinclair",
                     url="https://x/late",
                 )
             ]
@@ -428,12 +487,12 @@ class CliShortcutTest(unittest.TestCase):
 
         parser = cli.setup_parser()
         self.assertEqual(
-            cli.venue_shortcut(["great", "american"], parser),
-            ["venue", "great american"],
+            cli.venue_shortcut(["middle", "east"], parser),
+            ["venue", "middle east"],
         )
         self.assertEqual(
-            cli.venue_shortcut(["kilowatt", "--force-refresh"], parser),
-            ["venue", "kilowatt", "--force-refresh"],
+            cli.venue_shortcut(["lilypad", "--force-refresh"], parser),
+            ["venue", "lilypad", "--force-refresh"],
         )
         for argv in (["pin", "5"], ["doctor"], ["--list-venues"], []):
             self.assertEqual(cli.venue_shortcut(argv, parser), argv)
@@ -443,12 +502,12 @@ class CliShortcutTest(unittest.TestCase):
         from utils.parallel import VenueResult
 
         blocked = {
-            "Rickshaw Stop": VenueResult(
-                "Rickshaw Stop", "error", error="Failed to fetch x: HTTP 403"
+            "The Sinclair": VenueResult(
+                "The Sinclair", "error", error="Failed to fetch x: HTTP 403"
             )
         }
         self.assertIn(
-            "Rickshaw Stop", cli.tls_hint(blocked, "OpenSSL 1.1.1w  11 Sep 2023")
+            "The Sinclair", cli.tls_hint(blocked, "OpenSSL 1.1.1w  11 Sep 2023")
         )
         self.assertIsNone(cli.tls_hint(blocked, "OpenSSL 3.6.3 9 Jun 2026"))
         timeout = {"X": VenueResult("X", "error", error="Read timed out")}

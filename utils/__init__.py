@@ -1,3 +1,3 @@
 """
-Utility functions for sf-music-calendar package
+Utility functions for boston-music-calendar package
 """

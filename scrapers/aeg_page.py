@@ -1,3 +1,6 @@
+"""AEG Presents venue sites: the event list as HTML (div.info + date-time-container)."""
+
+from urllib.parse import urljoin
 from datetime import datetime, date
 from typing import List, Optional
 from bs4 import BeautifulSoup
@@ -6,13 +9,13 @@ from models import Event
 from .base import BaseScraper
 
 
-class WarfieldScraper(BaseScraper):
+class AegPageScraper(BaseScraper):
     def parse_events(self, html_content: str) -> List[Event]:
-        """Parse events from The Warfield's events page"""
+        """Parse events from an AEG venue's events page (The Sinclair)"""
         soup = BeautifulSoup(html_content, "html.parser")
         events = []
 
-        # Look for The Warfield specific event containers
+        # Look for AEG event containers
         event_elements = soup.find_all("div", class_="info")
 
         for element in event_elements:
@@ -30,7 +33,7 @@ class WarfieldScraper(BaseScraper):
         return self.parse_single_event(element)
 
     def _extract_date(self, element) -> Optional[date]:
-        """Extract date from The Warfield event element"""
+        """Extract date from an AEG event element"""
         # Look for the date span
         date_span = element.find("span", class_="date")
         if not date_span:
@@ -42,7 +45,7 @@ class WarfieldScraper(BaseScraper):
         return self.parse_full_date_format(date_text)
 
     def _extract_time(self, element):
-        """Extract time from The Warfield event element"""
+        """Extract time from an AEG event element"""
         # Look for the time span
         time_span = element.find("span", class_="time")
         if not time_span:
@@ -61,7 +64,7 @@ class WarfieldScraper(BaseScraper):
         return None
 
     def _extract_artists(self, element) -> List[str]:
-        """Extract artist names from The Warfield event element"""
+        """Extract artist names from an AEG event element"""
         artists = []
 
         # Main artist is in h3 with class carousel_item_title_small
@@ -71,7 +74,7 @@ class WarfieldScraper(BaseScraper):
             if main_artist_link:
                 main_artist = main_artist_link.get_text().strip()
                 if main_artist:
-                    artists.append(main_artist.upper())
+                    artists.append(main_artist)
 
         # Supporting artists are in h4 with class animated (format: "with [Artist]")
         support_artist_h4 = element.find("h4", class_="animated")
@@ -80,24 +83,24 @@ class WarfieldScraper(BaseScraper):
             if support_text.lower().startswith("with "):
                 support_artist = support_text[5:].strip()  # Remove "with " prefix
                 if support_artist:
-                    artists.append(support_artist.upper())
+                    artists.append(support_artist)
 
         return artists
 
     def _extract_url(self, element) -> Optional[str]:
-        """Extract event URL from The Warfield element"""
+        """Extract event URL from an AEG event element"""
         # Main event link is in the h3 -> a tag
         main_artist_h3 = element.find("h3", class_="carousel_item_title_small")
         if main_artist_h3:
             link = main_artist_h3.find("a", href=True)
             if link:
                 url = link["href"]
-                # The Warfield URLs are already absolute
-                return url
+                # usually absolute; joined in case a site uses relative links
+                return urljoin(self.venue.base_url, url)
 
         return None
 
     def _extract_cost(self, element) -> Optional[str]:
-        """Extract ticket cost from The Warfield event element"""
+        """Extract ticket cost from an AEG event element"""
         # Use the shared generic cost extraction
         return self.extract_cost_generic(element)

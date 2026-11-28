@@ -1,7 +1,7 @@
 """TicketWeb / Ticketmaster WordPress plugin ("tw-plugin-upcoming-event-list").
 
-Used by Brick & Mortar, The Independent, Neck of the Woods, Bimbo's 365
-and August Hall. Every site skins it differently, but the inner class
+Used by The Middle East and Sonia (one site, split by room with
+`for_room`). Every site skins it differently, but the inner class
 names (tw-section, tw-name, tw-event-date, tw-event-time, tw-price) are
 stable. Date text varies: "11.15", "Sun, Nov 15", "Tuesday, November 17,
 2026", or separate month/day spans.
@@ -22,6 +22,13 @@ MAX_PAGES = 12
 class TicketWebScraper(BaseScraper):
     # Last resolved date, carried across pages so yearless dates keep moving forward
     _last_date = None
+    # Keep only events whose ".tw-venue-name" contains this (case-insensitive)
+    room: Optional[str] = None
+
+    @classmethod
+    def for_room(cls, room: str):
+        """A scraper for one room of a multi-room site, e.g. Sonia on mideastclub.com."""
+        return type(f"{cls.__name__}[{room}]", (cls,), {"room": room})
 
     def scrape(self) -> List[Event]:
         url = self.find_calendar_url()
@@ -59,6 +66,9 @@ class TicketWebScraper(BaseScraper):
         for (section, _), event_date in zip(sections, dates):
             if event_date:
                 self._last_date = event_date
+            # filter after dating, so other rooms' shows still anchor the year
+            if self.room and self.room.lower() not in self._text(section, ".tw-venue-name").lower():
+                continue
             event = self._parse_section(section, event_date)
             if event:
                 events.append(event)

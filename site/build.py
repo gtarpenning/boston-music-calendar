@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Build the SF Shows website from a fresh scrape, and optionally deploy it.
+"""Build the Boston Music Calendar website from a fresh scrape, and optionally deploy it.
 
     python site/build.py                 # scrape every venue, write site/dist/
     python site/build.py --no-scrape     # rebuild from the last scrape (styling work)
     python site/build.py --deploy        # ... then publish to Cloudflare Pages
 
-Data lives in its own MUSICLIST_HOME (default ~/.musiclist-site) so the
+Data lives in its own BOSMUSIC_HOME (default ~/.bosmusic-site) so the
 weekly job never touches your personal pins and stars. A venue that fails
 to load keeps last week's listings (the DB only prunes on a successful
 scrape) and is marked stale on the page. If too much of the scrape fails,
@@ -28,7 +28,7 @@ from pathlib import Path
 SITE = Path(__file__).resolve().parent
 ROOT = SITE.parent
 sys.path.insert(0, str(ROOT))
-os.environ.setdefault("MUSICLIST_HOME", str(Path.home() / ".musiclist-site"))
+os.environ.setdefault("BOSMUSIC_HOME", str(Path.home() / ".bosmusic-site"))
 
 from scrapers.nineteenhz import fetch_listings, fill_prices  # noqa: E402
 from storage import Cache, Database  # noqa: E402
@@ -39,9 +39,9 @@ from venues_config import (
     get_venues_config,
 )  # noqa: E402
 
-PROJECT = "sf-music-calendar"  # Cloudflare Pages project -> https://sf-music-calendar.pages.dev
+PROJECT = "boston-music-calendar"  # Cloudflare Pages project -> https://boston-music-calendar.pages.dev
 MIN_OK_SHARE = 0.6  # deploy only if at least this share of venues scraped fine...
-MIN_EVENTS = 150  # ...and at least this many upcoming shows exist
+MIN_EVENTS = 100  # ...and at least this many upcoming shows exist (a normal week has ~400)
 RETRY_PAUSE = 15  # seconds to let rate limits cool before retrying failed venues
 
 
@@ -177,7 +177,7 @@ def write_dist(data: dict) -> Path:
     version = hashlib.sha1(
         b"".join(
             (dist / f).read_bytes()
-            for f in ("app.js", "site.css", "typewriter.css", "events.json")
+            for f in ("app.js", "site.css", "events.json")
         )
     ).hexdigest()[:10]
     index = dist / "index.html"
@@ -216,7 +216,7 @@ def main() -> int:
 
     configs = get_venues_config()
     db = Database()
-    log(f"data dir {os.environ['MUSICLIST_HOME']}, {len(configs)} venues")
+    log(f"data dir {os.environ['BOSMUSIC_HOME']}, {len(configs)} venues")
 
     results = {}
     if not args.no_scrape:

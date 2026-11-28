@@ -1,77 +1,79 @@
-# Musiclist
+# Boston Music Calendar
 
-Multi-venue music event scraper for San Francisco.
+Upcoming shows at music venues in Boston, Cambridge and Somerville: a terminal
+calendar (`bosmusic`) and a static website rebuilt every week.
 
-<img width="1006" height="770" alt="cal" src="https://github.com/user-attachments/assets/21fdbe58-750b-474e-a623-557c9f027281" />
-
-<img width="599" height="348" alt="venue" src="https://github.com/user-attachments/assets/a2e352e8-72ea-4366-9fb6-e52295858e7d" />
-
-
+This is a fork of [musiclist](https://github.com/gtarpenning/musiclist), the San
+Francisco version. It keeps that project's shared platform scrapers and is otherwise
+separate, with its own command, data directory, website and weekly job, so both can run
+on one machine. The SF repo is the `upstream` remote; scraper fixes can be pulled
+across with `git fetch upstream`.
 
 ## Install
 ```bash
-pip install sf-music-calendar
+pip install git+https://github.com/gtarpenning/boston-music-calendar
 ```
 
-Use Python 3.12 or newer: some venue sites sit behind Cloudflare, which
-rejects the OpenSSL 1.1 TLS stack older Pythons ship with (`music doctor`
-says so when it happens).
-
+Use Python 3.12 or newer: some venue sites sit behind Cloudflare, which rejects the
+OpenSSL 1.1 TLS stack older Pythons ship with (`bosmusic doctor` says so when it happens).
 
 ## Usage
 ```bash
-music                 # Events for this month + next
-music kilowatt        # One venue (fuzzy: "music great american", "music cafe du nord")
-music pin 5           # Pin event #5 (or: music pin "Artist Name")
-music star rickshaw   # Star a venue; "music starred" shows only starred venues
-music scrape          # Every upcoming show, freshly fetched
-music doctor          # Live-check every scraper, exits 1 if one broke
-music --help          # Full options
+bosmusic                  # Events for this month + next
+bosmusic sinclair         # One venue (fuzzy: "bosmusic middle east", "bosmusic lilypad")
+bosmusic pin 5            # Pin event #5 (or: bosmusic pin "Artist Name")
+bosmusic star sonia       # Star a venue; "bosmusic starred" shows only starred venues
+bosmusic scrape           # Every upcoming show, freshly fetched
+bosmusic doctor           # Live-check every scraper, exits 1 if one broke
+bosmusic --help           # Full options
 ```
 
-Data (events, pins, stars, page cache) lives in `~/.musiclist`; set
-`MUSICLIST_HOME` to put it elsewhere. Venues refresh at most once a day.
+Data (events, pins, stars, page cache) lives in `~/.bosmusic`; set `BOSMUSIC_HOME` to
+put it elsewhere. Venues refresh at most once a day.
 
 ## Venues
 
-32 venues (29 in San Francisco, 3 in the East Bay), most read through the ticketing
-platform the venue's own site uses:
+12 venues, read through the ticketing platform each venue's own site uses:
 
 | Platform | Venues |
 | --- | --- |
-| TicketWeb plugin | The Independent, August Hall, Brick & Mortar, Neck of the Woods, Bimbo's 365 Club |
-| SeeTickets plugin | The Chapel, Rickshaw Stop, Hotel Utah Saloon, Great American Music Hall, Thee Stork Club (Oakland) |
-| schema.org JSON-LD | The Fillmore, The Masonic, The Midway |
-| DICE widget | Kilowatt, The Knockout, Halcyon |
-| Another Planet | Bill Graham Civic, Fox Theater (Oakland), Greek Theatre (Berkeley) |
-| Venue sites | Café du Nord, Swedish American Hall, The Warfield, The Regency Ballroom, Bottom of the Hill, Public Works, 1015 Folsom, DNA Lounge, Audio, Boom Boom Room, Gray Area |
-| [19hz.info](https://19hz.info/eventlisting_BayArea.php) | The Great Northern, Monarch (no scrapable calendar of their own) |
+| TicketWeb plugin | The Middle East, Sonia (one site, split by room) |
+| AEG venue page / event feed | The Sinclair, Roadrunner |
+| schema.org JSON-LD | House of Blues Boston, Lizard Lounge |
+| DICE widget | ONCE Somerville |
+| Squarespace events | The Lilypad |
+| [19hz.info](https://19hz.info/eventlisting_Massachusetts.php) | Royale, Big Night Live, The Grand, Bijou (no scrapable calendar of their own) |
 
-The website also takes prices from 19hz.info for shows whose venue page lists none
-(Public Works sells through Tixr, which blocks scripts; DNA Lounge and The Independent
-keep prices on their ticketing sites).
+The website also takes prices from 19hz.info for shows whose venue page lists none.
+Most AXS and Ticketmaster shows still have no price, since neither source publishes one.
+
+Not covered yet (see `todo.txt`): the Live Nation rooms (Paradise, Brighton Music Hall,
+Orpheum, MGM Music Hall, TD Garden), which need a Ticketmaster Discovery API key, plus
+Club Passim, Crystal Ballroom, Regattabar, Scullers, Wally's and the Boch Center.
 
 ## Website
 
-The same listings as a static page: **https://sf-music-calendar.pages.dev**. Search, a
-when filter (tonight, weekend, or a day picked from a calendar), a city picker (SF by
-default; tick Oakland or Berkeley to add them), a venue-type filter (bars, clubs, small,
-mid-size and large venues, other) and a venue picker. The filters live in the URL, so a
-view can be bookmarked or shared.
+The same listings as a static page: **https://boston-music-calendar.pages.dev**. It has
+search, a when filter (tonight, this weekend, or a day picked from a calendar), a city
+picker (all three by default), a venue-type filter and a venue picker. The filters live
+in the URL, so a view can be bookmarked or shared.
 
-A LaunchAgent on the Mac rebuilds and redeploys it every Sunday at 9:00:
+The page has an editorial look: white page, crimson accents, Libre Franklin and
+Roboto Slab, square controls. It isn't affiliated with any institution.
+
+A LaunchAgent on the Mac rebuilds and redeploys it every Sunday at 10:00:
 
 ```bash
-site/install-weekly.sh                              # install or update (tracks main)
-launchctl kickstart gui/$(id -u)/local.musiclist-site   # run it now
-tail -f ~/.musiclist-site/weekly.log
+site/install-weekly.sh                                   # install or update (tracks main)
+launchctl kickstart gui/$(id -u)/local.bosmusic-site     # run it now
+tail -f ~/.bosmusic-site/weekly.log
 site/install-weekly.sh --uninstall
 ```
 
 Working on the page itself:
 
 ```bash
-python site/build.py              # scrape every venue into ~/.musiclist-site, write site/dist/
+python site/build.py              # scrape every venue into ~/.bosmusic-site, write site/dist/
 python site/build.py --no-scrape  # rebuild from the last scrape
 python -m http.server -d site/dist 8791
 python site/build.py --deploy     # publish (refuses if the scrape looks broken)
@@ -82,7 +84,7 @@ python site/build.py --deploy     # publish (refuses if the scrape looks broken)
 pip install -e .
 
 make test         # Offline tests (parsers run on fixtures, no network)
-music doctor      # The live check: did any venue's site change?
+bosmusic doctor   # The live check: did any venue's site change?
 make format       # Format code
 ```
 

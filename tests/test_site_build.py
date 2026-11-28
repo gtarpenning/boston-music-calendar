@@ -52,15 +52,15 @@ class ExportTest(unittest.TestCase):
         self.configs = [
             {
                 "name": "Alpha Hall",
-                "area": "Mission",
+                "area": "Back Bay",
                 "base_url": "https://alpha.example/",
                 "calendar_path": "/shows",
             },
             {
                 "name": "Beta Room",
-                "area": "Uptown",
+                "area": "Union Square",
                 "kind": "club",
-                "city": "Oakland",
+                "city": "Somerville",
                 "base_url": "https://beta.example",
                 "calendar_path": "/",
                 "home_url": "https://beta.home/",
@@ -128,11 +128,11 @@ class ExportTest(unittest.TestCase):
                 for v in data["venues"]
             ],
             [
-                # no city or kind configured: San Francisco, "other"
+                # no city or kind configured: Boston, "other"
                 (
                     "Alpha Hall",
-                    "Mission",
-                    "San Francisco",
+                    "Back Bay",
+                    "Boston",
                     "other",
                     "https://alpha.example/shows",
                     1,
@@ -141,8 +141,8 @@ class ExportTest(unittest.TestCase):
                 # home_url wins over the scraped calendar for the link
                 (
                     "Beta Room",
-                    "Uptown",
-                    "Oakland",
+                    "Union Square",
+                    "Somerville",
                     "club",
                     "https://beta.home/",
                     1,

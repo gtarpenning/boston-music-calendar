@@ -3,9 +3,9 @@ requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "sf-music-calendar"
-version = "0.1.16"
-description = "Multi-venue music event scraper for San Francisco"
+name = "boston-music-calendar"
+version = "0.1.0"
+description = "Live music listings for Boston, Cambridge and Somerville"
 authors = [
     {name = "Griffin Tarpenning", email = "gtarpenning@gmail.com"}
 ]
@@ -20,7 +20,7 @@ dependencies = [
 ]
 
 [project.scripts]
-music = "cli:main"
+bosmusic = "cli:main"
 
 [tool.setuptools]
 py-modules = ["cli", "venues_config"]

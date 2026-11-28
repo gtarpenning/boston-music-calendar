@@ -146,7 +146,7 @@ class Terminal:
     ):
         """Display events in a calendar view with clickable links, day of week, weekend highlighting, venue stars, pin status, and day separators.
 
-        `numbers` maps event id -> the canonical number `music pin <n>` uses,
+        `numbers` maps event id -> the canonical number `bosmusic pin <n>` uses,
         so filtered views (one venue, starred, pinned) show the same numbers
         as the full calendar. Without it, rows are numbered in display order.
         """
@@ -267,8 +267,8 @@ class Terminal:
 
         # Add pin interaction help
         if events:
-            pin_help = "💡 Use event numbers to pin/unpin: music pin <number> or music unpin <number>"
-            artist_help = '💡 Pin by artist name: music pin "Artist Name" or show pinned: music pinned'
+            pin_help = "💡 Use event numbers to pin/unpin: bosmusic pin <number> or bosmusic unpin <number>"
+            artist_help = '💡 Pin by artist name: bosmusic pin "Artist Name" or show pinned: bosmusic pinned'
             self.console.print(f"\n{style(pin_help, 'dim')}")
             self.console.print(style(artist_help, "dim"))
 
@@ -342,7 +342,7 @@ class Terminal:
         if starred_venues:
             tips.append(f"⭐ {len(starred_venues)} starred venues highlighted")
         else:
-            tips.append("Use music star <venue> to star favorites")
+            tips.append("Use bosmusic star <venue> to star favorites")
 
         tips_str = " • ".join(tips)
         self.console.print(f"\n{style(f'💡 Tip: {tips_str}', 'dim')}")
@@ -353,7 +353,7 @@ class Terminal:
         if broken:
             self.console.print(
                 style(
-                    f"⚠️  {len(broken)} venue(s) didn't update: {', '.join(broken)}. Run `music doctor` for details.",
+                    f"⚠️  {len(broken)} venue(s) didn't update: {', '.join(broken)}. Run `bosmusic doctor` for details.",
                     "warning",
                 )
             )

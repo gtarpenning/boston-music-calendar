@@ -1,4 +1,4 @@
-"""19hz.info: the community-run Bay Area electronic music listing.
+"""19hz.info: the community-run electronic music listing (its Massachusetts page).
 
 One public HTML page with two tables. The first lists dated events (date and
 time, "Title @ Venue (City)", tags, "Price | Age", organizers, links, a
@@ -6,10 +6,9 @@ sortable yyyy/mm/dd); the second lists weekly nights ("Mondays (9:30pm)").
 It is used two ways:
 
 - NineteenHzScraper reads a venue's calendar from 19hz, for clubs without a
-  scrapable site of their own (The Great Northern, Monarch).
-- fill_prices() adds prices to shows our own scrapers found without one.
-  Tixr-ticketed venues such as Public Works answer scripts with a captcha;
-  19hz lists the same shows with prices.
+  scrapable site of their own (Royale, Big Night Live, The Grand, Bijou).
+- fill_prices() adds prices to shows our own scrapers found without one
+  (TicketWeb and the AEG feed often carry none; 19hz lists most with prices).
 
 It's a volunteer-run site, so a process fetches the page once (see
 NineteenHzScraper.fetch_page) however many venues and fills read it.
@@ -29,12 +28,21 @@ from models import Event, Venue
 
 from .base import BaseScraper
 
-LISTING_URL = "https://19hz.info/eventlisting_BayArea.php"
+LISTING_PATH = "/eventlisting_Massachusetts.php"
+LISTING_URL = "https://19hz.info" + LISTING_PATH
 _page: dict = {}  # this process's copy of the listing page
 _page_lock = threading.Lock()  # venues scrape in parallel; the first one fetches
 
 # 19hz spellings that don't reduce to ours by normalising (see venue_key)
-ALIASES = {"audio": "audio nightclub", "envelop at the midway": "midway"}
+ALIASES = {
+    "house of blues": "house of blues boston",
+    "citizens house of blues": "house of blues boston",
+    "zuzu": "middle east",
+    "once ballroom": "once somerville",
+    "once at boynton yards": "once somerville",
+}
+PRICE_LIKE = re.compile(r"\$|\d|\bfree\b|donation|no cover", re.I)
+AGE_ONLY = re.compile(r"^(\d+\+|all ages)$", re.I)
 WEEKDAYS = [
     "mondays",
     "tuesdays",
@@ -47,7 +55,7 @@ WEEKDAYS = [
 # words too common in show titles to say two titles are the same show
 STOPWORDS = set(
     "the and with feat featuring presents present live tour night party dj djs b2b "
-    "all ages san francisco free tickets edition vol special guest guests".split()
+    "all ages boston cambridge somerville free tickets edition vol special guest guests".split()
 )
 
 
@@ -69,7 +77,7 @@ def fold(text: str) -> str:
 
 
 def venue_key(name: str) -> str:
-    """'The Great American Music Hall (San Francisco)' -> 'great american music hall'."""
+    """'The Middle East (Cambridge)' -> 'middle east'."""
     key = re.sub(r"\(.*?\)", " ", fold(name)).replace("&", " and ")
     key = re.sub(r"[^a-z0-9]+", " ", key).strip()
     key = re.sub(r"^the ", "", key)
@@ -77,7 +85,7 @@ def venue_key(name: str) -> str:
 
 
 def same_venue(listing_venue: str, our_venue: str) -> bool:
-    """Exact match, or a named room of the venue ('Public Works Loft', 'Monarch - Upstairs Lounge')."""
+    """Exact match, or a named room of the venue ('Middle East - Upstairs', 'Middle East - Zuzu')."""
     theirs, ours = venue_key(listing_venue), venue_key(our_venue)
     return theirs == ours or theirs.startswith(ours + " ")
 
@@ -108,7 +116,9 @@ def parse_listings(html: str, scraper: BaseScraper) -> List[Listing]:
         venue = re.sub(r"\s*\([^)]*\)\s*$", "", venue).strip()
 
         price_text = scraper.clean_text(cells[3].get_text(" "))
-        price = price_text.split("|")[0].strip() or None
+        # "$20 | 21+"; a cell with only an age ("21+") has no price
+        price = price_text.split("|")[0].strip()
+        price = price if PRICE_LIKE.search(price) and not AGE_ONLY.match(price) else None
         hours = re.search(r"\(([^)]*)\)", when)
         start = scraper.parse_time_ampm(hours.group(1).split("-")[0]) if hours else None
         href = (
@@ -175,7 +185,7 @@ class NineteenHzScraper(BaseScraper):
 def fetch_listings() -> List[Listing]:
     """Every listing on the page, for fill_prices()."""
     scraper = NineteenHzScraper(
-        Venue("19hz.info", "https://19hz.info", "/eventlisting_BayArea.php")
+        Venue("19hz.info", "https://19hz.info", LISTING_PATH)
     )
     return parse_listings(scraper.fetch_page(), scraper)
 
