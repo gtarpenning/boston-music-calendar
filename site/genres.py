@@ -120,20 +120,32 @@ def act_name(listed: str) -> str | None:
     """The one act to look up for a billing, or None if it reads like an event title.
 
     "An Evening With X" -> X, "Promoter presents: X" -> X, "X: The Big Tour" -> X,
-    "Matinee Show : X + Y" -> X, "X / Y", "X + Y", "X w/ Y", "X feat. Y" -> X.
-    "&" and "and" are left alone, since they're usually part of the name ("Simon & Garfunkel").
+    "Matinee Show : X + Y" -> X, "X / Y", "X + Y", "X w/ Y", "X feat. Y" -> X,
+    "X with Special Guest Y" -> X. "&", "and" and other "with"s are left alone,
+    since they're usually part of the name ("Simon & Garfunkel", "The Girl with
+    the Red Balloon").
     """
     s = pl.clean_name(listed) or listed
     s = re.sub(r"^.*?\bpresents?\s*:?\s+", "", s, flags=re.I)
     s = re.sub(r"^an?\s+(evening|night)\s+with\s+", "", s, flags=re.I)
+    # "Title : A + B" has its lineup after the colon; "A: The Tour", its act before
     m = re.match(r"(.*?)\s*:\s+(.*)", s)
-    if (
-        m
-    ):  # "Title : A + B" has its lineup after the colon; "A: The Tour", its act before
+    if m:
         s = m[2] if re.search(LINEUP + "|,", m[2], flags=re.I) else m[1]
     s = re.split(LINEUP, s, flags=re.I)[0]
-    s = re.sub(r"\s+(?:live|dj set|in concert)$", "", s, flags=re.I).strip(" -–—:,")
+    s = re.sub(r"\s+with\s+(?:special\s+guests?|guests?|host)\b.*$", "", s, flags=re.I)
+    s = re.sub(r"\s+(?:live|dj set|in concert|residency)$", "", s, flags=re.I)
+    s = s.strip(" -–—:,")
     return s if pl.searchable(s) else None
+
+
+# what a jazz room adds to a leader's name ("Mike Stern Band", "Steve Turre Quartet",
+# "DJ Quik with Band", "Jack Kays and his Band")
+ENSEMBLE = re.compile(
+    r"\s+(?:(?:with|and)\s+(?:(?:his|her|their)\s+)?)?"
+    r"(?:band|trio|quartet|quintet|sextet|septet|octet|nonet|group|ensemble|all[- ]?stars)$",
+    re.I,
+)
 
 
 class LookupFailed(RuntimeError):
@@ -156,12 +168,22 @@ class Deezer:
 
     def genres(self, name: str) -> dict:
         """Deezer genre name -> how many of the artist's albums have it; {} when no
-        Deezer artist has exactly this name (or theirs carry no genre)."""
-        found = self._get(f"/search/artist?q={requests.utils.quote(name)}&limit=10")
-        exact = [
-            a for a in found.get("data", []) if pl.norm(a["name"]) == pl.norm(name)
-        ]
-        if not exact:
+        Deezer artist has exactly this name (or theirs carry no genre). A name
+        ending in "Band", "Trio" and the like is tried without it when Deezer has
+        no artist by the full name ("Mike Stern Band" finds Mike Stern)."""
+        short = ENSEMBLE.sub("", name)
+        for query in [name] + (
+            [short] if short != name and pl.searchable(short) else []
+        ):
+            found = self._get(
+                f"/search/artist?q={requests.utils.quote(query)}&limit=10"
+            )
+            exact = [
+                a for a in found.get("data", []) if pl.norm(a["name"]) == pl.norm(query)
+            ]
+            if exact:
+                break
+        else:
             return {}
         artist = max(
             exact, key=lambda a: a.get("nb_fan") or 0

@@ -4,9 +4,12 @@
 [ ] Live Nation rooms: Paradise, Brighton Music Hall, Orpheum, MGM Music Hall,
     TD Garden, Leader Bank Pavilion. Their sites are Ticketmaster front ends;
     a TicketmasterScraper on the Discovery API (free key, by venueId) covers all.
-[ ] Club Passim (custom HTML calendar)
-[ ] Crystal Ballroom, Regattabar, Scullers (TicketWeb portal pages block scripts)
-[ ] Boch Center (406 to scripts), Wally's Cafe (403)
+[ ] Club Passim (its calendar is a Ticketmaster widget: needs the Discovery API key)
+[x] Regattabar, Scullers (their ticketweb.com venue pages carry JSON-LD; 2026-11-28)
+[ ] Crystal Ballroom (its site didn't answer on 2026-11-28; try its TicketWeb venue page)
+[ ] Boch Center (406 to scripts), Wally's Cafe (403), NEC (403)
+[ ] BSO / Symphony Hall: event pages carry JSON-LD without dates; the calendar is a
+    hosted search the page queries with its own key, which we don't use
 [ ] The Rockwell (tribe events API works, mostly theater: filter to music?)
 [ ] prices for AXS/Ticketmaster shows (neither the venue page nor 19hz lists them)
 [ ] ical exporter (subscribing to a calendar)

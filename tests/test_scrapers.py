@@ -23,6 +23,7 @@ from scrapers.jsonld import JsonLdScraper
 from scrapers.seetickets import SeeTicketsScraper
 from scrapers.squarespace import SquarespaceScraper
 from scrapers.ticketweb import TicketWebScraper
+from scrapers.ticketweb_venue import TicketWebVenueScraper, recase
 from storage.database import Database
 
 
@@ -271,6 +272,45 @@ class JsonLdTest(unittest.TestCase):
         self.assertEqual(e.artists, ["Star Act", "Support Act"])
         self.assertEqual((e.date, e.time), (date(2026, 12, 12), time(20, 0)))
         self.assertEqual(e.cost, "$45-$89.50")
+
+
+TICKETWEB_VENUE_PAGE = """
+<script type="application/ld+json">[
+ {"@type": "MusicEvent", "name": "AMANDA CARR  and the KEN CLARK ORGAN TRIO",
+  "startDate": "2026-12-12T19:00", "url": "https://www.ticketweb.com/event/amanda-carr/1",
+  "performer": [{"@type": "MusicGroup", "name": "AMANDA CARR"}]},
+ {"@type": "MusicEvent", "name": "A Jazz Tribute to Vince Guaraldi",
+  "startDate": "2026-12-18T18:30", "url": "https://www.ticketweb.com/event/guaraldi/2"},
+ {"@type": "EventVenue", "name": "Scullers Jazz Club"}
+]</script>
+"""
+
+
+class TicketWebVenueTest(unittest.TestCase):
+    def test_names_in_capitals_are_recased(self):
+        events = TicketWebVenueScraper(venue()).parse_events(TICKETWEB_VENUE_PAGE)
+        self.assertEqual(
+            [(e.date, e.time, e.artists) for e in events],
+            [
+                # the performer restates the headliner, so it's dropped
+                (date(2026, 12, 12), time(19, 0), ["Amanda Carr and the Ken Clark Organ Trio"]),
+                (date(2026, 12, 18), time(18, 30), ["A Jazz Tribute to Vince Guaraldi"]),
+            ],
+        )
+
+    def test_recase(self):
+        cases = {
+            "CYRUS CHESTNUT": "Cyrus Chestnut",
+            "MELBA'S KITCHEN": "Melba's Kitchen",
+            "JEAN-LUC O'BRIEN": "Jean-Luc O'Brien",
+            "DJ QUIK WITH BAND": "DJ Quik with Band",
+            "AMANDA CARR and the KEN CLARK ORGAN TRIO": "Amanda Carr and the Ken Clark Organ Trio",
+            "NAT KING COLE MEETS CHARLIE BROWN - 2 SHOWS": "Nat King Cole Meets Charlie Brown - 2 Shows",
+            "Already Mixed": "Already Mixed",
+            "The Cookers": "The Cookers",
+        }
+        for listed, want in cases.items():
+            self.assertEqual(recase(listed), want, listed)
 
 
 class DiceTest(unittest.TestCase):

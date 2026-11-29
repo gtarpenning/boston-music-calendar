@@ -33,7 +33,7 @@ put it elsewhere. Venues refresh at most once a day.
 
 ## Venues
 
-12 venues, read through the ticketing platform each venue's own site uses:
+14 venues, read through the ticketing platform each venue's own site uses:
 
 | Platform | Venues |
 | --- | --- |
@@ -42,20 +42,23 @@ put it elsewhere. Venues refresh at most once a day.
 | schema.org JSON-LD | House of Blues Boston, Lizard Lounge |
 | DICE widget | ONCE Somerville |
 | Squarespace events | The Lilypad |
+| TicketWeb venue page (JSON-LD) | Scullers Jazz Club, Regattabar |
 | [19hz.info](https://19hz.info/eventlisting_Massachusetts.php) | Royale, Big Night Live, The Grand, Bijou (no scrapable calendar of their own) |
 
 The website also takes prices from 19hz.info for shows whose venue page lists none.
 Most AXS and Ticketmaster shows still have no price, since neither source publishes one.
 
 Not covered yet (see `todo.txt`): the Live Nation rooms (Paradise, Brighton Music Hall,
-Orpheum, MGM Music Hall, TD Garden), which need a Ticketmaster Discovery API key, plus
-Club Passim, Crystal Ballroom, Regattabar, Scullers, Wally's and the Boch Center.
+Orpheum, MGM Music Hall, TD Garden) and Club Passim's Ticketmaster calendar, which need a
+Ticketmaster Discovery API key, plus Crystal Ballroom. Wally's Café, NEC and the Boch Center
+turn away scripted requests. The BSO's site publishes no dates a script can read (its
+calendar comes from a search service that needs the site's own key).
 
 ## Website
 
 The same listings as a static page: **https://boston-music-calendar.pages.dev**. It has
 search, a when filter (tonight, this weekend, or a day picked from a calendar), a city
-picker (all three by default), a venue-type filter and a venue picker. The filters live
+picker (all three by default), a venue-type filter, a genre filter and a venue picker. The filters live
 in the URL, so a view can be bookmarked or shared.
 
 The page has an editorial look: white page, crimson accents, Libre Franklin and
