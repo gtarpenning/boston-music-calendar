@@ -1,7 +1,7 @@
 # LLM Context - Boston Music Calendar
 
 ## Project Overview
-Multi-venue music event scraper for Boston, Cambridge and Somerville. Scrapes 12 venues → SQLite → Rich terminal UI with date filtering, event pinning and venue starring, plus a static website rebuilt weekly. Package `boston-music-calendar` with a global `bosmusic` command.
+Multi-venue music event scraper for Boston, Cambridge and Somerville. Scrapes 14 venues → SQLite → Rich terminal UI with date filtering, event pinning and venue starring, plus a static website rebuilt weekly. Package `boston-music-calendar` with a global `bosmusic` command.
 
 Forked from gtarpenning/musiclist (the SF calendar, kept as the `upstream` remote). Everything that could collide is renamed so both installs coexist: CLI `bosmusic` (SF: `music`), data `~/.bosmusic` (SF: `~/.musiclist`), site data `~/.bosmusic-site`, Pages project `boston-music-calendar`, LaunchAgent `local.bosmusic-site`. The shared platform scrapers are the same code, so fixes can be cherry-picked either way.
 

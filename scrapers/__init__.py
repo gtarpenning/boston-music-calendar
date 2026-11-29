@@ -2,6 +2,7 @@ from .base import BaseScraper, ScrapeError
 
 # Shared platform scrapers (one class, many venues)
 from .ticketweb import TicketWebScraper
+from .ticketweb_venue import TicketWebVenueScraper
 from .seetickets import SeeTicketsScraper
 from .jsonld import JsonLdScraper
 from .dice import DiceScraper
@@ -15,6 +16,7 @@ __all__ = [
     "BaseScraper",
     "ScrapeError",
     "TicketWebScraper",
+    "TicketWebVenueScraper",
     "SeeTicketsScraper",
     "JsonLdScraper",
     "DiceScraper",

@@ -24,6 +24,7 @@ from scrapers import (
     NineteenHzScraper,
     SquarespaceScraper,
     TicketWebScraper,
+    TicketWebVenueScraper,
 )
 
 # Number of venues to scrape in parallel
@@ -90,6 +91,19 @@ VENUES_CONFIG = [
         "calendar_path": "/",
         "scraper_class": SquarespaceScraper,
     },
+    # Jazz clubs whose own sites link to their TicketWeb venue page. A venue's
+    # "genre" tags every show there (site/genres.py).
+    {
+        "name": "Regattabar",
+        "area": "Harvard Square",
+        "kind": "small",
+        "city": "Cambridge",
+        "genre": "jazz",
+        "base_url": "https://www.ticketweb.com",
+        "calendar_path": "/venue/regattabar-cambridge-ma/748814",
+        "home_url": "https://www.regattabarjazz.com",
+        "scraper_class": TicketWebVenueScraper,
+    },
     # --- Somerville ------------------------------------------------------------
     {
         "name": "ONCE Somerville",
@@ -118,6 +132,17 @@ VENUES_CONFIG = [
         "base_url": "https://www.roadrunnerboston.com",
         "calendar_path": "/",
         "scraper_class": AegJsonScraper,
+    },
+    {
+        "name": "Scullers Jazz Club",
+        "area": "Allston",
+        "kind": "small",
+        "city": "Boston",
+        "genre": "jazz",
+        "base_url": "https://www.ticketweb.com",
+        "calendar_path": "/venue/scullers-jazz-club-boston-ma/18647",
+        "home_url": "https://scullersjazz.com",
+        "scraper_class": TicketWebVenueScraper,
     },
     # Clubs without a readable calendar of their own, read from 19hz.info.
     # home_url is what the website links to (the calendar URL is 19hz's page).
